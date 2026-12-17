@@ -10,6 +10,7 @@ against a strict zero-regression threshold.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import shlex
@@ -32,13 +33,43 @@ def percentile(values: list[float], pct: float) -> float:
     return xs[lo] + (xs[hi] - xs[lo]) * (k - lo)
 
 
-def run_once(cmd: list[str], timeout_s: float) -> float:
+def run_once(cmd: list[str], timeout_s: float) -> tuple[float, bytes]:
     t0 = time.perf_counter()
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s, check=False)
+    proc = subprocess.run(cmd, capture_output=True, timeout=timeout_s, check=False)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     if proc.returncode != 0:
-        raise RuntimeError(f"Command failed (exit {proc.returncode}): {' '.join(cmd)}\n{proc.stderr[:400]}")
-    return elapsed_ms
+        err = proc.stderr.decode("utf-8", errors="replace")[:400]
+        raise RuntimeError(f"Command failed (exit {proc.returncode}): {' '.join(cmd)}\n{err}")
+    return elapsed_ms, proc.stdout
+
+
+def output_digest(raw: bytes, sort_lines: bool = False) -> tuple[str, int]:
+    if sort_lines:
+        lines = sorted(raw.splitlines())
+        normalized = b"\n".join(lines) + (b"\n" if raw.endswith(b"\n") and lines else b"")
+    else:
+        normalized = raw
+    return hashlib.sha256(normalized).hexdigest(), len(raw)
+
+
+def check_parity(
+    b_cmd: list[str],
+    c_cmd: list[str],
+    timeout_s: float,
+    sort_lines: bool = False,
+) -> dict[str, object]:
+    _, b_out = run_once(b_cmd, timeout_s)
+    _, c_out = run_once(c_cmd, timeout_s)
+    b_hash, b_bytes = output_digest(b_out, sort_lines=sort_lines)
+    c_hash, c_bytes = output_digest(c_out, sort_lines=sort_lines)
+    return {
+        "ok": b_hash == c_hash,
+        "sorted": sort_lines,
+        "baseline_sha256": b_hash,
+        "candidate_sha256": c_hash,
+        "baseline_bytes": b_bytes,
+        "candidate_bytes": c_bytes,
+    }
 
 
 def evaluate_pairs(
@@ -105,9 +136,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=60.0, help="Per-run timeout in seconds")
     parser.add_argument("--max-regression-pct", type=float, default=2.0, help="Max allowed median slowdown pct")
     parser.add_argument("--min-speedup-pct", type=float, default=0.0, help="Minimum required median speedup pct")
+    parser.add_argument("--check-parity", action="store_true", help="Verify byte-exact stdout sha256 before timing")
+    parser.add_argument("--parity-sort", action="store_true", help="Sort stdout lines before hashing parity")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args(argv)
 
+    parity: dict[str, object] | None = None
     if args.input:
         data = json.loads(args.input.read_text(encoding="utf-8"))
         b_samples = [float(x) for x in data["baseline_ms"]]
@@ -117,17 +151,35 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("Provide --input JSON or both --baseline and --candidate")
         b_cmd = shlex.split(args.baseline)
         c_cmd = shlex.split(args.candidate)
+        if args.check_parity:
+            parity = check_parity(b_cmd, c_cmd, args.timeout, sort_lines=args.parity_sort)
+            if not parity["ok"]:
+                fail_report = {
+                    "ok": False,
+                    "verdict": "PARITY_FAIL",
+                    "parity": parity,
+                    "reasons": [
+                        f"stdout sha256 mismatch: baseline={parity['baseline_sha256'][:12]} "
+                        f"({parity['baseline_bytes']}B) vs candidate={parity['candidate_sha256'][:12]} "
+                        f"({parity['candidate_bytes']}B)"
+                    ],
+                }
+                if args.json:
+                    print(json.dumps(fail_report, indent=2))
+                else:
+                    print(f"PARITY_FAIL bench_gate: {fail_report['reasons'][0]}")
+                return 1
         for _ in range(max(0, args.warmup)):
             run_once(b_cmd, args.timeout)
             run_once(c_cmd, args.timeout)
         b_samples, c_samples = [], []
         for idx in range(max(1, args.runs)):
             if idx % 2 == 0:
-                b_samples.append(run_once(b_cmd, args.timeout))
-                c_samples.append(run_once(c_cmd, args.timeout))
+                b_samples.append(run_once(b_cmd, args.timeout)[0])
+                c_samples.append(run_once(c_cmd, args.timeout)[0])
             else:
-                c_samples.append(run_once(c_cmd, args.timeout))
-                b_samples.append(run_once(b_cmd, args.timeout))
+                c_samples.append(run_once(c_cmd, args.timeout)[0])
+                b_samples.append(run_once(b_cmd, args.timeout)[0])
 
     report = evaluate_pairs(
         b_samples,
@@ -135,6 +187,8 @@ def main(argv: list[str] | None = None) -> int:
         max_regression_pct=args.max_regression_pct,
         min_speedup_pct=args.min_speedup_pct,
     )
+    if parity is not None:
+        report["parity"] = parity
     if args.json:
         print(json.dumps(report, indent=2))
     else:

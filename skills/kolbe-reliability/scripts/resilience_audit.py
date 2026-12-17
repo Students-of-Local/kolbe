@@ -5,6 +5,7 @@
 Pure Python 3 stdlib. Detects high-impact reliability hazards:
   - Python HTTP requests (`requests.*`, `httpx.*`, `urllib.request.urlopen`) lacking `timeout=`
   - Python `subprocess.run` / `check_output` / `check_call` lacking `timeout=`
+  - Pattern/port process killing (`pkill`, `killall`, `fuser -k`) instead of handle-strict PID cleanup
   - Silently swallowed exceptions (`except ...: pass` or `...` with no logging/handling)
   - JS/TS `fetch(...)` calls lacking an AbortSignal / `signal` timeout guard (warn)
 """
@@ -27,8 +28,10 @@ HTTP_CALLS = {
 }
 SUBPROC_CALLS = {
     ("subprocess", "run"), ("subprocess", "check_output"), ("subprocess", "check_call"), ("subprocess", "call"),
+    ("subprocess", "Popen"),
 }
 JS_FETCH_RE = re.compile(r"\bfetch\s*\(([^)]{0,300})\)")
+KILL_PATTERN_RE = re.compile(r"(?:^|[;&|(\s`])(?:pkill|killall)\b|(?:^|[;&|(\s`])fuser\s+[^\n;|&]*-k\b")
 
 
 def _attr_pair(func: ast.AST) -> tuple[str, str] | None:
@@ -72,7 +75,7 @@ def audit_python(path: Path, rel: str) -> list[dict[str, object]]:
                         "message": f"`{pair[0]}.{pair[1]}()` called without explicit `timeout=`.",
                     })
             elif pair in SUBPROC_CALLS:
-                if "timeout" not in kw_names:
+                if pair != ("subprocess", "Popen") and "timeout" not in kw_names:
                     findings.append({
                         "severity": "FAIL",
                         "rule": "missing-subprocess-timeout",
@@ -80,6 +83,25 @@ def audit_python(path: Path, rel: str) -> list[dict[str, object]]:
                         "line": node.lineno,
                         "message": f"`{pair[0]}.{pair[1]}()` called without explicit `timeout=`.",
                     })
+                if node.args:
+                    first_arg = node.args[0]
+                    cmd_str = ""
+                    if isinstance(first_arg, ast.Constant) and isinstance(first_arg.value, str):
+                        cmd_str = first_arg.value
+                    elif isinstance(first_arg, (ast.List, ast.Tuple)):
+                        parts = [
+                            elt.value for elt in first_arg.elts
+                            if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                        ]
+                        cmd_str = " ".join(parts)
+                    if cmd_str and KILL_PATTERN_RE.search(cmd_str):
+                        findings.append({
+                            "severity": "FAIL",
+                            "rule": "kill-by-pattern",
+                            "file": rel,
+                            "line": node.lineno,
+                            "message": "Stop processes strictly by recorded handle or verified PID, never `pkill`/`killall`/`fuser -k`.",
+                        })
         elif isinstance(node, ast.ExceptHandler):
             if len(node.body) == 1 and isinstance(node.body[0], (ast.Pass, ast.Expr)):
                 is_ellipsis = (
@@ -115,6 +137,22 @@ def audit_js(path: Path, rel: str) -> list[dict[str, object]]:
     return findings
 
 
+def audit_shell(path: Path, rel: str) -> list[dict[str, object]]:
+    findings: list[dict[str, object]] = []
+    text = path.read_text(encoding="utf-8", errors="replace")
+    for idx, line in enumerate(text.splitlines(), start=1):
+        code = line.split("#", 1)[0]
+        if code.strip() and KILL_PATTERN_RE.search(code):
+            findings.append({
+                "severity": "FAIL",
+                "rule": "kill-by-pattern",
+                "file": rel,
+                "line": idx,
+                "message": "Stop processes strictly by recorded handle or verified PID, never `pkill`/`killall`/`fuser -k`.",
+            })
+    return findings
+
+
 def audit(target: Path) -> dict[str, object]:
     root = target.resolve() if target.is_dir() else target.resolve().parent
     files = [target.resolve()] if target.is_file() else [
@@ -132,6 +170,9 @@ def audit(target: Path) -> dict[str, object]:
         elif ext in {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"}:
             checked += 1
             findings.extend(audit_js(p, rel))
+        elif ext in {".sh", ".bash", ".zsh"}:
+            checked += 1
+            findings.extend(audit_shell(p, rel))
 
     fails = [f for f in findings if f["severity"] == "FAIL"]
     warns = [f for f in findings if f["severity"] == "WARN"]

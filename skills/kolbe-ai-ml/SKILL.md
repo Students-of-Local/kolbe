@@ -11,6 +11,8 @@ Ship AI features and agent workflows with empirical rigor. Never ship a prompt, 
 
 1. **Define the task rubric and held-out set first.** Split cases into a development set (for iterating) and a locked held-out set (for promotion decisions). Include concrete, deterministic checks (JSON schema, code tests, factual citations, latency, token cost) before adding LLM-as-judge rubrics.
 2. **Design for the `DeepSeek-V4.1-Flash-1214` capability floor (and up):**
+   - Keep always-loaded global instructions near-empty (user preferences and hard guardrails only); move multi-step workflows into on-demand skills with tight trigger-only descriptions so passive context stays small.
+   - Avoid locking composable workflows behind slash-only / `disable-model-invocation` flags that trap trailing prompt text as arguments and block skill stacking; reserve manual-only locks for genuinely disruptive one-off actions.
    - Keep instructions crisp, structured, and executable without prose bloat.
    - Put static system/skill instructions first and dynamic task inputs last to maximize KV-cache prefix hits.
    - Replace fragile multi-step prose rules with deterministic CLI checkers or strict JSON schemas wherever possible.
