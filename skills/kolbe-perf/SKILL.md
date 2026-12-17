@@ -36,8 +36,9 @@ Make systems measurably faster without sacrificing correctness, readability, or 
 - Compile regexes, templates, and prepared SQL statements once at startup, never inside hot loops.
 
 ### Web & frontend (pair with `kolbe-web`)
-- Budget: `LCP <= 2.0 s`, `CLS <= 0.05`, `INP <= 100 ms`, `< 150 KB` compressed JS on marketing/content routes.
-- Eliminate render-blocking scripts, preload the hero LCP asset (`fetchpriority="high"`), subset self-hosted WOFF2 fonts, and avoid layout thrashing (batch DOM reads before writes).
+- Budget: `LCP <= 2.0 s`, `CLS <= 0.05`, `INP <= 100 ms`, `< 150 KB` compressed JS on marketing/content routes; on ultra-fast catalog/landing shells, target `<= 80 KB` decoded HTML (`< 20 KB` gzip/brotli on the wire).
+- Architecture (McMaster-Carr-fast pattern): serve one edge-cacheable app shell across category depths with short, bare, query-free canonical item URLs; hydrate facets/tables from compact data endpoints; apply `RFC 9111` HTTP caching with `RFC 8246` `immutable` hashed assets and `RFC 5861` `stale-while-revalidate`.
+- Delivery & transport: eliminate render-blocking scripts, preload ONLY above-the-fold fonts/sprites and the hero LCP asset (`fetchpriority="high"`), `dns-prefetch` static asset hosts, send `103 Early Hints` (`RFC 8297`), serve over HTTP/2 & HTTP/3 (`RFC 9113`/`9114`) with `RFC 9218` prioritization and Brotli/Zstd (`RFC 7932`/`8878`), subset self-hosted WOFF2 fonts, and verify wins against CrUX p75 field data.
 
 ### AI/ML inference & data pipelines (pair with `kolbe-ai-ml`)
 - Batch embeddings and tokenization; reuse KV caches via stable prompt prefixes (static instructions first, dynamic user data last).
