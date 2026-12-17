@@ -146,13 +146,27 @@ def audit(target: Path) -> dict[str, object]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Static reliability and resilience auditor (kolbe-reliability).")
-    parser.add_argument("target", type=Path, help="File or directory to audit")
+    parser.add_argument("targets", nargs="+", type=Path, help="File(s) or directory(ies) to audit")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args(argv)
-    if not args.target.exists():
-        print(f"ERROR: path not found: {args.target}", file=sys.stderr)
-        return 2
-    res = audit(args.target)
+    total_files = 0
+    all_findings: list[dict[str, object]] = []
+    for target in args.targets:
+        if not target.exists():
+            print(f"ERROR: path not found: {target}", file=sys.stderr)
+            return 2
+        part = audit(target)
+        total_files += int(part["files_checked"])
+        all_findings.extend(part["findings"])  # type: ignore[arg-type]
+    fails = [f for f in all_findings if f["severity"] == "FAIL"]
+    warns = [f for f in all_findings if f["severity"] == "WARN"]
+    res = {
+        "ok": len(fails) == 0,
+        "files_checked": total_files,
+        "fail_count": len(fails),
+        "warn_count": len(warns),
+        "findings": all_findings,
+    }
     if args.json:
         print(json.dumps(res, indent=2))
     else:
