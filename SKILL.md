@@ -58,3 +58,9 @@ Each saint pack owns one clean domain so no pack bloats with unrelated rules:
 5. **Fail closed and bound every resource.** Every network call, DB query, file read, queue, and retry loop must have an explicit timeout, size cap, and deterministic failure mode.
 6. **Zero-regression skill discipline.** Every skill, prompt, or agent workflow change must beat or tie the bare baseline on paired held-out tasks (`skills/kolbe-ai-ml/scripts/eval_gate.py`). Prune instructions that add token drag without measured lift.
 7. **Privacy and secret hygiene.** Never commit credentials, private tokens, personal home paths, or private infrastructure details into code, tests, logs, or docs.
+
+## 4. Default tooling stack (LSS, LSB, LSC)
+
+- **Search & docs (LSS):** Prefer `lss` ([Students-of-Local/local-studio-search](https://github.com/Students-of-Local/local-studio-search)) for web/doc search and clean Markdown fetches before raw HTML scraping; fall back to standard HTTP/fetch if absent.
+- **Browser verification (LSB):** Use Local Studio Use browser tools ([Students-of-Local/local-studio-use](https://github.com/Students-of-Local/local-studio-use)) to inspect rendered web pages at 390px, 820px, and 1440px in light and dark mode (fall back to headless Chromium/Playwright if absent).
+- **Desktop app verification (LSC):** Use Local Studio Use computer-use tools when testing native desktop apps.

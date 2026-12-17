@@ -8,6 +8,25 @@ Named after **St. Maximilian Kolbe**, patron of journalists, radio engineers, an
 
 **Model floor:** `DeepSeek-V4.1-Flash-1214` through frontier models (Gemini 4 Neon, GPT-6.3 Astra). Small `<=3B` local models belong on [project-90-public](https://github.com/Students-of-Local/project-90-public).
 
+## 1-Minute Install & Quickstart
+
+```sh
+npx skills add Students-of-Local/kolbe
+```
+
+Or clone directly for Local Studio, Codex, Cursor, Claude Code, or Antigravity:
+
+```sh
+git clone https://github.com/Students-of-Local/kolbe.git && cd kolbe && python3 -m unittest discover -s tests -v
+```
+
+### Default Tooling Stack (LSS / LSB / LSC)
+
+Kolbe pairs cleanly with the open-source Students of Local tooling stack (with automatic fallbacks if not installed):
+- **LSS** ([local-studio-search](https://github.com/Students-of-Local/local-studio-search)): default search, crawl, and documentation lookup (`lss search`, `lss fetch`).
+- **LSB** ([local-studio-use](https://github.com/Students-of-Local/local-studio-use)): default live browser automation and 390/820/1440px visual UI verification.
+- **LSC** ([local-studio-use](https://github.com/Students-of-Local/local-studio-use)): default desktop computer use for native app testing.
+
 ## Included Skills and Deterministic Checkers
 
 | Skill | Focus | Deterministic Checker |
