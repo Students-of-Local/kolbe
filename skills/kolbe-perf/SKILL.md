@@ -16,15 +16,16 @@ Make systems measurably faster without sacrificing correctness, readability, or 
    - **I/O & network round-trips:** Eliminate N+1 database/RPC queries via batching (`IN (...)`, pipelining, joins, DataLoader), connection pooling, and HTTP keep-alive/HTTP2.
    - **SQL & storage:** Verify index selectivity with `EXPLAIN (ANALYZE, BUFFERS)`, add covering/composite indexes matching `WHERE` + `ORDER BY`, avoid `SELECT *` on wide rows, and use keyset pagination instead of deep `OFFSET`.
    - **Memory & zero-copy:** Avoid unnecessary JSON re-parsing, string concatenation in hot loops, full-file buffering on large streams, and per-item heap allocations. Use slices/views, `memoryview`/`Buffer`, generators, and preallocated buffers.
+   - **Fast-path specialization with safe fallback:** When a common query or input shape (literal scan, simple `.a.b.c` field chain, ASCII-only path) can run as a zero-DOM byte scanner without building a full tree, compile that fast path separately and fall back to the general evaluator for complex operators. Prove both paths emit identical bytes.
    - **Concurrency & backpressure:** Parallelize independent I/O with bounded concurrency (`asyncio.Semaphore`, worker pools). Keep CPU-bound work off the event loop. Avoid lock contention on hot shared counters (shard or batch).
-4. **Run the paired zero-regression benchmark gate:**
+4. **Prove byte-exact parity before timing, then run the paired zero-regression benchmark gate:**
    ```sh
    python3 scripts/bench_gate.py \
      --baseline "python3 bench.py --mode old" \
      --candidate "python3 bench.py --mode new" \
-     --runs 15 --warmup 3 --max-regression-pct 2.0
+     --runs 15 --warmup 3 --check-parity --max-regression-pct 2.0
    ```
-   Keep the change ONLY when correctness tests match byte-for-byte AND the paired median and p95 improve (or stay within the regression threshold on secondary metrics).
+   Add `--parity-sort` when comparing parallel tools whose stdout line order is non-deterministic. Keep the change ONLY when `--check-parity` matches byte-for-byte AND the paired median and p95 improve (or stay within the regression threshold on secondary metrics).
 
 ## Performance checklists by layer
 
@@ -45,6 +46,7 @@ Make systems measurably faster without sacrificing correctness, readability, or 
 ## Anti-patterns to reject
 
 - Benchmarking on 10-element toy inputs that hide O(N^2) blowups or cache misses.
+- Timing commands redirected to `/dev/null`: some CLI tools detect `/dev/null` and short-circuit early. Capture stdout or pipe through a real sink (such as `wc -c`) after proving byte-exact parity.
 - Comparing a cold baseline against a warm candidate (always interleave A/B runs after warmup, which `bench_gate.py` enforces).
 - Micro-optimizing a path that accounts for <2% of total wall time while ignoring a 400 ms blocking query.
 - Trading away determinism, bounds checks, or crash safety for a marginal synthetic benchmark win.

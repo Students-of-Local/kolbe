@@ -138,7 +138,51 @@ class KolbeSuiteTests(unittest.TestCase):
             self.assertEqual(bad_res.returncode, 1)
             self.assertEqual(json.loads(bad_res.stdout)["verdict"], "REJECT")
 
-    def test_resilience_audit_flags_missing_timeouts(self):
+    def test_bench_gate_enforces_byte_exact_parity_before_timing(self):
+        checker = ROOT / "skills/kolbe-perf/scripts/bench_gate.py"
+        py = sys.executable
+        same_res = run_py(
+            checker,
+            "--baseline", f'{py} -c "print(1); print(2)"',
+            "--candidate", f'{py} -c "print(1); print(2)"',
+            "--runs", "3",
+            "--warmup", "1",
+            "--check-parity",
+            "--max-regression-pct", "500",
+            "--json",
+        )
+        self.assertEqual(same_res.returncode, 0, same_res.stdout + same_res.stderr)
+        self.assertTrue(json.loads(same_res.stdout)["parity"]["ok"])
+
+        mismatch_res = run_py(
+            checker,
+            "--baseline", f'{py} -c "print(1); print(2)"',
+            "--candidate", f'{py} -c "print(1); print(3)"',
+            "--runs", "3",
+            "--warmup", "0",
+            "--check-parity",
+            "--json",
+        )
+        self.assertEqual(mismatch_res.returncode, 1)
+        payload = json.loads(mismatch_res.stdout)
+        self.assertEqual(payload["verdict"], "PARITY_FAIL")
+        self.assertFalse(payload["parity"]["ok"])
+
+        sorted_res = run_py(
+            checker,
+            "--baseline", f'{py} -c "print(1); print(2)"',
+            "--candidate", f'{py} -c "print(2); print(1)"',
+            "--runs", "3",
+            "--warmup", "0",
+            "--check-parity",
+            "--parity-sort",
+            "--max-regression-pct", "500",
+            "--json",
+        )
+        self.assertEqual(sorted_res.returncode, 0, sorted_res.stdout + sorted_res.stderr)
+        self.assertTrue(json.loads(sorted_res.stdout)["parity"]["ok"])
+
+    def test_resilience_audit_flags_missing_timeouts_and_kill_by_pattern(self):
         checker = ROOT / "skills/kolbe-reliability/scripts/resilience_audit.py"
         with tempfile.TemporaryDirectory() as tmp:
             tdir = pathlib.Path(tmp)
@@ -157,7 +201,8 @@ class KolbeSuiteTests(unittest.TestCase):
                 "import requests, subprocess\n"
                 "def fetch():\n"
                 "    requests.get('https://example.com')\n"
-                "    subprocess.run(['echo', 'ok'])\n",
+                "    subprocess.run(['echo', 'ok'])\n"
+                "    subprocess.run(['pkill', '-f', 'dev-server'], timeout=5)\n",
                 encoding="utf-8",
             )
             bad_res = run_py(checker, str(bad), "--json")
@@ -165,6 +210,18 @@ class KolbeSuiteTests(unittest.TestCase):
             rules = {f["rule"] for f in json.loads(bad_res.stdout)["findings"]}
             self.assertIn("missing-http-timeout", rules)
             self.assertIn("missing-subprocess-timeout", rules)
+            self.assertIn("kill-by-pattern", rules)
+
+            bad_sh = tdir / "cleanup.sh"
+            bad_sh.write_text("#!/usr/bin/env bash\nkillall node\nfuser -k 3000/tcp\n", encoding="utf-8")
+            sh_res = run_py(checker, str(bad_sh), "--json")
+            self.assertEqual(sh_res.returncode, 1)
+            sh_rules = {f["rule"] for f in json.loads(sh_res.stdout)["findings"]}
+            self.assertIn("kill-by-pattern", sh_rules)
+
+            good_sh = tdir / "cleanup_safe.sh"
+            good_sh.write_text('#!/usr/bin/env bash\nkill -TERM "$PID"\n', encoding="utf-8")
+            self.assertEqual(run_py(checker, str(good_sh)).returncode, 0)
 
     def test_security_audit_flags_cwe_hazards_and_passes_repo(self):
         checker = ROOT / "skills/kolbe-security/scripts/security_audit.py"

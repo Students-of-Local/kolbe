@@ -31,6 +31,7 @@ Design software that stays predictable under partial outages, slow dependencies,
 ## Graceful shutdown and crash recovery
 
 - Handle `SIGTERM` and `SIGINT`: stop accepting new work, drain in-flight requests up to a bounded shutdown timeout, flush buffers/telemetry, and close DB pools cleanly.
+- **Handle-strict resource cleanup:** Stop task-started processes and resources (dev servers, watchers, tunnels, preview processes, temp DBs/branches) strictly by recorded handle (task ID, or PID after verifying its command line), never by port, process name, or wildcard pattern (`pkill`, `killall`, `fuser -k`). Cancel any recurring timers or scheduled jobs created by the run before exiting or dropping work.
 - Make background workers resumable after a crash: checkpoint progress durably and assume any job can be delivered at least once.
 
 ## Outcome over proxy
