@@ -1,0 +1,14 @@
+{
+  "name": "students-of-local-kolbe",
+  "owner": {
+    "name": "Students of Local",
+    "url": "https://github.com/Students-of-Local"
+  },
+  "plugins": [
+    {
+      "name": "kolbe",
+      "source": "./",
+      "description": "Kolbe (Software & AI): software architecture, web design, AI/ML, ultrafast performance, reliability, and security skills with deterministic Python stdlib checkers."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "kolbe",
+  "version": "0.1.0",
+  "description": "Kolbe (Software & AI): software engineering, web design & UI/UX, AI/ML & agents, ultrafast performance, reliability, and security skills with deterministic checkers.",
+  "author": "Students of Local",
+  "repository": "https://github.com/Students-of-Local/kolbe",
+  "license": "MIT",
+  "skills": "./skills"
+}

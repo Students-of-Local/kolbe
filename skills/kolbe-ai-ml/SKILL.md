@@ -1,0 +1,40 @@
+---
+name: kolbe-ai-ml
+description: "AI/ML and agent engineering: paired zero-regression eval harnesses, prompt and context engineering (DeepSeek-V4.1-Flash-1214 floor), RAG retrieval, tool-calling safety, and inference optimization."
+---
+
+# AI/ML and Agent Engineering
+
+Ship AI features and agent workflows with empirical rigor. Never ship a prompt, skill, retrieval tweak, or model swap on vibes; measure against the bare baseline on held-out cases with a deterministic zero-regression gate.
+
+## Quick path
+
+1. **Define the task rubric and held-out set first.** Split cases into a development set (for iterating) and a locked held-out set (for promotion decisions). Include concrete, deterministic checks (JSON schema, code tests, factual citations, latency, token cost) before adding LLM-as-judge rubrics.
+2. **Design for the `DeepSeek-V4.1-Flash-1214` capability floor (and up):**
+   - Keep instructions crisp, structured, and executable without prose bloat.
+   - Put static system/skill instructions first and dynamic task inputs last to maximize KV-cache prefix hits.
+   - Replace fragile multi-step prose rules with deterministic CLI checkers or strict JSON schemas wherever possible.
+   - Do not add `<=3B` or LFM-style scaffolding crutches; those belong in `project-90-public`.
+3. **Build clean RAG and retrieval pipelines:**
+   - Use structure-aware chunking (headings, code AST boundaries, tables) rather than blind fixed-character slices.
+   - Pair lexical search (BM25 / FTS) with dense embeddings via Reciprocal Rank Fusion (RRF), then rerank top-K before stuffing context.
+   - Always carry source provenance (`uri`, `section`, `hash`, `updated_at`) so every claim is traceable and prompt-injection boundaries stay explicit.
+4. **Harden tool calling and agent loops:**
+   - Give every tool a tight JSON schema, clear failure messages, and bounded execution time/output size.
+   - Cap agent retry/tool loops with explicit step and token budgets; fail cleanly with partial state instead of infinite loops.
+   - Frame all external tool output as untrusted data to block indirect prompt injection (pair with [kolbe-security](../kolbe-security/SKILL.md)).
+5. **Run the paired zero-regression eval gate:**
+   ```sh
+   python3 scripts/eval_gate.py --results paired_eval.json --veto-regression
+   ```
+   A candidate (skill, prompt, RAG config, or model) promotes ONLY when:
+   - Mean/median score improves (or meets the minimum lift bar), AND
+   - Zero critical safety/correctness regressions occur on individual held-out cases (`--veto-regression`), AND
+   - Token/latency overhead stays within budget.
+   If a skill or instruction block ties or loses to the bare model, prune the bloat until it delivers real measured lift.
+
+## Inference and cost discipline
+
+- Measure TTFT (time to first token), tokens/sec, input/output token counts, and cache hit rate per task class.
+- Route bounded parallelizable subtasks to fast models (`DeepSeek-V4.1-Flash-1214`) with strict deterministic verifiers; escalate ambiguous architecture, verification, and synthesis to stronger frontier models.
+- Never extrapolate a single demo prompt to production reliability. Log structured eval traces (scrubbed of PII/secrets) and turn every production failure into a permanent regression test case.

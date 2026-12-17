@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+export const copy = {
+  en: {
+    languages: 'Language',
+    kicker: 'Screen printing workshop',
+    intro: 'Layer three inks to print your own mountain landscape. Take your print home.',
+    poster: 'A golden sun between green peaks, reflected in a winding river.',
+    dates: { one: 'Choose a date · {n} option', other: 'Choose a date · {n} options' },
+    reserve: 'Reserve a seat',
+    cost: 'Reserve for free. Workshop fee {price}.',
+    held: 'Seat reserved',
+    payment: 'Workshop fee {price}. No payment taken.',
+    check: 'Check payment status',
+    open: 'Checkout open · {price}. Finish in English or check the payment status.',
+    pending: 'Payment of {price} is processing.',
+    paid: 'Paid {price}.',
+    failed: 'Payment failed. Amount due {price}.',
+    expired: 'Checkout expired. Amount due {price}.',
+    calendar: 'Add to calendar',
+    cancel: 'Cancel reservation',
+    checkout: 'Pay workshop fee',
+    retry: 'Try again',
+    cookies: 'Enable cookies and check your reservation again.',
+    full: 'That date is full. Choose another date.',
+    loading: 'Checking your reservation…',
+    saving: 'Saving…',
+    failure: 'Could not confirm your reservation. Check again.',
+    signin: 'Sign in to reserve',
+    signout: 'Sign out',
+    removed: 'Reservation canceled.',
+  },
+  es: {
+    languages: 'Idioma',
+    kicker: 'Taller de serigrafía',
+    intro: 'Superpón tres tintas para crear un paisaje de montaña. Llévate tu estampa a casa.',
+    poster: 'Un sol dorado entre picos verdes se refleja en un río sinuoso.',
+    dates: {
+      one: 'Elige una fecha · {n} opción',
+      many: 'Elige una fecha · {n} opciones',
+      other: 'Elige una fecha · {n} opciones',
+    },
+    reserve: 'Reservar una plaza',
+    cost: 'Reserva gratis. Precio del taller {price}.',
+    held: 'Plaza reservada',
+    payment: 'Precio del taller {price}. No se ha hecho ningún cobro.',
+    check: 'Consultar el pago',
+    open: 'Sesión de pago abierta · {price}. Completa el pago en inglés o consulta su estado.',
+    pending: 'Se está procesando el pago de {price}.',
+    paid: 'Has pagado {price}.',
+    failed: 'Error en el pago. Importe pendiente {price}.',
+    expired: 'La sesión de pago caducó. Importe pendiente {price}.',
+    calendar: 'Añadir al calendario',
+    cancel: 'Cancelar reserva',
+    checkout: 'Pagar el taller (en inglés)',
+    retry: 'Volver a intentarlo',
+    cookies: 'Activa las cookies y vuelve a consultar tu reserva.',
+    full: 'Esa fecha está completa. Elige otra.',
+    loading: 'Consultando tu reserva…',
+    saving: 'Guardando…',
+    failure: 'No se pudo confirmar la reserva. Vuelve a consultarla.',
+    signin: 'Iniciar sesión para reservar',
+    signout: 'Cerrar sesión',
+    removed: 'Reserva cancelada.',
+  },
+  ar: {
+    languages: 'اللغة',
+    kicker: 'ورشة الطباعة بالشاشة الحريرية',
+    intro: 'اطبع منظراً جبلياً بثلاثة ألوان من الحبر وخذ طبعتك معك إلى المنزل.',
+    poster: 'شمس ذهبية بين قمم خضراء تنعكس على نهر متعرج.',
+    dates: {
+      zero: 'لا توجد مواعيد ({n})',
+      one: 'موعد واحد ({n})',
+      two: 'اختر أحد الموعدين ({n})',
+      few: 'اختر من بين {n} مواعيد',
+      many: 'اختر من بين {n} موعداً',
+      other: 'عدد المواعيد {n}',
+    },
+    reserve: 'احجز مقعداً',
+    cost: 'الحجز مجاني. رسوم الورشة {price}.',
+    held: 'تم حجز مقعدك',
+    payment: 'رسوم الورشة {price}. لم يتم خصم أي مبلغ.',
+    check: 'تحقق من حالة الدفع',
+    open: 'صفحة الدفع مفتوحة بمبلغ {price}. أكمل الدفع بالإنجليزية أو تحقق من حالته.',
+    pending: 'تجري معالجة دفعة بقيمة {price}.',
+    paid: 'تم دفع {price}.',
+    failed: 'لم ينجح الدفع. المبلغ المستحق {price}.',
+    expired: 'انتهت جلسة الدفع. المبلغ المستحق {price}.',
+    calendar: 'أضف إلى التقويم',
+    cancel: 'إلغاء الحجز',
+    checkout: 'ادفع رسوم الورشة (بالإنجليزية)',
+    retry: 'حاول مجدداً',
+    cookies: 'فعّل ملفات تعريف الارتباط وتحقق من حجزك مجددًا.',
+    full: 'هذا الموعد مكتمل. اختر تاريخًا آخر.',
+    loading: 'جارٍ التحقق من الحجز…',
+    saving: 'جارٍ الحفظ…',
+    failure: 'تعذر تأكيد الحجز. تحقق مرة أخرى.',
+    signin: 'سجّل الدخول للحجز',
+    signout: 'تسجيل الخروج',
+    removed: 'تم إلغاء الحجز.',
+  },
+};
+
+export const localeFor = (path) => (Object.hasOwn(copy, path.split('/')[1]) ? path.split('/')[1] : 'en');
+export function translate(lang, key, values = {}) {
+  let phrase = copy[lang]?.[key] ?? copy.en[key];
+  if (typeof phrase === 'object') {
+    phrase = phrase[new Intl.PluralRules(lang).select(values.n)] ?? phrase.other;
+  }
+  return phrase.replace(/{(\w+)}/g, (_, k) =>
+    k === 'n' ? new Intl.NumberFormat(lang).format(values.n) : values[k],
+  );
+}
+
+export function money(lang, cents) {
+  const formatted = new Intl.NumberFormat(lang, {
+    style: 'currency',
+    currency: 'USD',
+    currencyDisplay: lang === 'ar' ? 'code' : 'symbol',
+    minimumFractionDigits: cents % 100 ? 2 : 0,
+  }).format(cents / 100);
+  return lang === 'ar' ? '\u2066' + formatted + '\u2069' : formatted;
+}
+
+export function when(lang, day) {
+  const at = new Date(day + 'T14:00:00Z');
+  const fmt = (options) => new Intl.DateTimeFormat(lang, { timeZone: 'UTC', ...options }).format(at);
+  return [
+    fmt({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
+    fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' UTC',
+  ];
+}
+
+if (typeof document !== 'undefined') {
+  const $ = (selector) => document.querySelector(selector);
+  const lang = localeFor(location.pathname);
+  const price = money(lang, 8500);
+  const t = (key) => translate(lang, key, { price });
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  $('#poster').alt = t('poster');
+  $('#languages').setAttribute('aria-label', t('languages'));
+  $('#languages [lang=' + lang + ']').setAttribute('aria-current', 'page');
+  for (const node of document.querySelectorAll('[data-copy]')) node.textContent = t(node.dataset.copy);
+  const days = document.querySelectorAll('[name=day]');
+  $('legend').textContent = translate(lang, 'dates', { n: days.length });
+  for (const day of days) {
+    const [date, time] = when(lang, day.value);
+    const stamp = document.createElement('bdi');
+    stamp.textContent = time;
+    day.labels[0].replaceChildren(date, stamp);
+  }
+  $('#cost').textContent = t('cost');
+  const form = $('form'),
+    saved = $('#confirmation'),
+    status = $('#status');
+  const focus = (node) => node.focus({ preventScroll: true });
+  let account;
+  // Serialize cookie establishment with changes from other tabs of this origin.
+  function refresh(...args) {
+    const work = () => reconcile(...args);
+    return navigator.locks ? navigator.locks.request('inkfield-booking', work) : work();
+  }
+  async function reconcile(method = 'GET', payload) {
+    const retrying = !$('#retry').hidden || !$('#check').hidden;
+    $('#retry').hidden = $('#check').hidden = true;
+    $('#dates').disabled = $('#reserve').disabled = $('#cancel').disabled = true;
+    $('#checkout').hidden = true;
+    saved.hidden = true;
+    status.textContent = t(payload ? 'saving' : 'loading');
+    try {
+      if ($('script[src="/account.js"]') && !(await window.inkfieldAccount)) throw Error();
+      const response = await fetch('/api/booking', {
+        method,
+        signal: AbortSignal.timeout(10000),
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(account ? { 'X-Inkfield-Account': account } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+      if (response.status === 412) return location.reload();
+      if (response.ok) account = response.headers.get('X-Inkfield-Account');
+      if (response.status === 403 && (await response.text()) === 'cookies') {
+        status.textContent = t('cookies');
+        $('#retry').hidden = false;
+        focus($('#retry'));
+        return;
+      }
+      if (response.status === 401) {
+        form.hidden = saved.hidden = $('#signout').hidden = true;
+        $('#signin').hidden = false;
+        status.textContent = '';
+        if (payload || retrying) focus($('#signin'));
+        return;
+      }
+      if (response.status === 409 && method === 'POST' && (await response.text()) === 'full') {
+        $('#dates').disabled = $('#reserve').disabled = false;
+        status.textContent = t('full');
+        focus($('[name=day]:checked'));
+        return;
+      }
+      if (!response.ok) throw Error();
+      const { booking, checkout, signedIn, paymentState = null } = await response.json();
+      if (booking !== null && (!booking?.id || !Array.from(days).some((d) => d.value === booking.day)))
+        throw Error();
+      $('#signout').hidden = signedIn !== true;
+      form.hidden = !!booking;
+      saved.hidden = !booking;
+      if (booking) {
+        $('#checkout').href = '/checkout?id=' + encodeURIComponent(booking.id);
+        $('#summary').textContent = when(lang, booking.day).join(' · ');
+        $('#calendar').href = '/api/booking/' + encodeURIComponent(booking.id) + '/calendar.ics';
+        if (![null, 'open', 'pending', 'paid', 'failed', 'expired'].includes(paymentState)) throw Error();
+        $('#payment').textContent = t(paymentState ?? 'payment');
+        $('#check').hidden = !['open', 'pending'].includes(paymentState);
+        $('#cancel').hidden = !$('#check').hidden || paymentState === 'paid';
+        $('#checkout').hidden = checkout !== true || ['pending', 'paid'].includes(paymentState);
+        $('#cancel').onclick = () => refresh('DELETE', { id: booking.id });
+      }
+      $('#dates').disabled = $('#reserve').disabled = $('#cancel').disabled = false;
+      status.textContent = method === 'DELETE' ? t('removed') : '';
+      if (payload || retrying) focus(booking ? $('h2') : $('[name=day]:checked'));
+    } catch {
+      status.textContent = t('failure');
+      $('#retry').hidden = false;
+      focus($('#retry'));
+    }
+  }
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    refresh('POST', { day: form.elements.day.value });
+  };
+  // A lost response can hide a completed mutation. Reconcile before offering another.
+  $('#check').onclick = $('#retry').onclick = async () => {
+    if ($('script[src="/account.js"]') && !(await window.inkfieldAccount)) return location.reload();
+    refresh();
+  };
+  refresh();
+}

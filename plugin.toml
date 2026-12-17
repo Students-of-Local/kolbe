@@ -1,0 +1,40 @@
+id = "kolbe"
+name = "Kolbe"
+version = "0.1.0"
+description = "Kolbe (Software & AI) for Local Studio: software architecture, responsive web design & UI/UX, ultrafast performance benchmarking, reliability/resilience audits, security hardening, and AI/ML zero-regression eval gates."
+skills = "skills"
+
+[[commands]]
+name = "kolbe"
+description = "Route software, web, AI/ML, performance, reliability, or security work"
+skill = "kolbe"
+
+[[commands]]
+name = "web"
+description = "Build and audit a fast, responsive, accessible site or UI"
+skill = "kolbe-web"
+
+[[commands]]
+name = "systems"
+description = "Design, refactor, or review software architecture and APIs"
+skill = "kolbe-systems"
+
+[[commands]]
+name = "perf"
+description = "Profile and verify ultrafast performance with paired benchmarks"
+skill = "kolbe-perf"
+
+[[commands]]
+name = "reliability"
+description = "Audit and harden timeouts, retries, idempotency, and resilience"
+skill = "kolbe-reliability"
+
+[[commands]]
+name = "security"
+description = "Audit and harden code against OWASP/CWE vulnerabilities and secret leaks"
+skill = "kolbe-security"
+
+[[commands]]
+name = "aiml"
+description = "Design and gate AI/ML pipelines, RAG, and agent evals"
+skill = "kolbe-ai-ml"

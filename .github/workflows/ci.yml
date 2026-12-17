@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Run Kolbe Python unit & contract tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Run Inkfield full-stack web example tests
+        run: node --test skills/kolbe-web/examples/inkfield/*.test.mjs skills/kolbe-web/examples/inkfield/providers/*.test.mjs
+      - name: Verify brand logo SVG
+        run: python3 skills/kolbe-web/scripts/check_design.py --logo brand/logo.svg --surface "#FFFFFF"
+      - name: Run Kolbe static security & resilience audits on repo
+        run: |
+          python3 skills/kolbe-security/scripts/security_audit.py .
+          python3 skills/kolbe-reliability/scripts/resilience_audit.py skills/kolbe-systems skills/kolbe-perf skills/kolbe-reliability skills/kolbe-security skills/kolbe-ai-ml hooks

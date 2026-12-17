@@ -1,0 +1,50 @@
+---
+name: kolbe-perf
+description: "Ultrafast software performance engineering: profiling, algorithmic complexity, memory/cache locality, zero-copy I/O, SQL query plans, concurrency, and paired statistical benchmark gates."
+---
+
+# Ultrafast Performance Engineering
+
+Make systems measurably faster without sacrificing correctness, readability, or reliability. Never optimize by intuition; measure first, change one lever at a time, and prove the win with a paired benchmark gate.
+
+## Quick path
+
+1. **Set the latency and resource budget.** Write concrete numbers before touching code: p50, p95, p99 latency (ms), throughput (req/s or items/s), peak RSS (MB), and allocations per op.
+2. **Profile the real workload first.** Capture a flamegraph or profiler trace on realistic data sizes (`cProfile`/`py-spy`, Node `--cpu-prof`, `perf`, `cargo flamegraph`, `EXPLAIN (ANALYZE, BUFFERS)` for SQL). Identify the top 1 to 2 hot paths consuming >50% of time.
+3. **Attack orders of magnitude before micro-tuning:**
+   - **Algorithm & data structure:** Replace O(N^2) scans, repeated linear lookups, and redundant sorting with hash maps, sorted arrays, tries, or streaming single-pass algorithms.
+   - **I/O & network round-trips:** Eliminate N+1 database/RPC queries via batching (`IN (...)`, pipelining, joins, DataLoader), connection pooling, and HTTP keep-alive/HTTP2.
+   - **SQL & storage:** Verify index selectivity with `EXPLAIN (ANALYZE, BUFFERS)`, add covering/composite indexes matching `WHERE` + `ORDER BY`, avoid `SELECT *` on wide rows, and use keyset pagination instead of deep `OFFSET`.
+   - **Memory & zero-copy:** Avoid unnecessary JSON re-parsing, string concatenation in hot loops, full-file buffering on large streams, and per-item heap allocations. Use slices/views, `memoryview`/`Buffer`, generators, and preallocated buffers.
+   - **Concurrency & backpressure:** Parallelize independent I/O with bounded concurrency (`asyncio.Semaphore`, worker pools). Keep CPU-bound work off the event loop. Avoid lock contention on hot shared counters (shard or batch).
+4. **Run the paired zero-regression benchmark gate:**
+   ```sh
+   python3 scripts/bench_gate.py \
+     --baseline "python3 bench.py --mode old" \
+     --candidate "python3 bench.py --mode new" \
+     --runs 15 --warmup 3 --max-regression-pct 2.0
+   ```
+   Keep the change ONLY when correctness tests match byte-for-byte AND the paired median and p95 improve (or stay within the regression threshold on secondary metrics).
+
+## Performance checklists by layer
+
+### Backend & systems
+- Reuse HTTP clients, TLS sessions, and DB pools across requests.
+- Compress text payloads (`zstd`/`brotli`/`gzip`) above 1 KB; skip compressing already-compressed binary media.
+- Cache deterministic expensive computations with bounded LRU/TTL caches and stampede protection (singleflight).
+- Compile regexes, templates, and prepared SQL statements once at startup, never inside hot loops.
+
+### Web & frontend (pair with `kolbe-web`)
+- Budget: `LCP <= 2.0 s`, `CLS <= 0.05`, `INP <= 100 ms`, `< 150 KB` compressed JS on marketing/content routes.
+- Eliminate render-blocking scripts, preload the hero LCP asset (`fetchpriority="high"`), subset self-hosted WOFF2 fonts, and avoid layout thrashing (batch DOM reads before writes).
+
+### AI/ML inference & data pipelines (pair with `kolbe-ai-ml`)
+- Batch embeddings and tokenization; reuse KV caches via stable prompt prefixes (static instructions first, dynamic user data last).
+- Stream tokens/chunks immediately to minimize time-to-first-token (TTFT).
+
+## Anti-patterns to reject
+
+- Benchmarking on 10-element toy inputs that hide O(N^2) blowups or cache misses.
+- Comparing a cold baseline against a warm candidate (always interleave A/B runs after warmup, which `bench_gate.py` enforces).
+- Micro-optimizing a path that accounts for <2% of total wall time while ignoring a 400 ms blocking query.
+- Trading away determinism, bounds checks, or crash safety for a marginal synthetic benchmark win.

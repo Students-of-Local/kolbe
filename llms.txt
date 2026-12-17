@@ -1,0 +1,21 @@
+# Kolbe
+
+> St. Maximilian Kolbe: open-source software, web design, AI/ML, ultrafast performance, reliability, and security engineering skill suite backed by deterministic Python stdlib checkers. Model floor: DeepSeek-V4.1-Flash-1214 through frontier models.
+
+## Core Skills
+
+- [Master Router](https://github.com/Students-of-Local/kolbe/blob/main/SKILL.md): Domain routing, saint boundaries, cross-hop protocol, and core engineering invariants
+- [Web Design & UI/UX](https://github.com/Students-of-Local/kolbe/blob/main/skills/kolbe-web/SKILL.md): Responsive HTML/CSS/TS craft, `:root` tokens, SEO, Agent-Native Web, Core Web Vitals, 8 templates, Inkfield full-stack example
+- [Systems Engineering](https://github.com/Students-of-Local/kolbe/blob/main/skills/kolbe-systems/SKILL.md): Deep modules, parse-don't-validate, functional core / imperative shell, red-first tests, `arch_check.py`
+- [Ultrafast Performance](https://github.com/Students-of-Local/kolbe/blob/main/skills/kolbe-perf/SKILL.md): Profiling, complexity, SQL plans, memory locality, interleaved paired `bench_gate.py`
+- [Reliability & Resilience](https://github.com/Students-of-Local/kolbe/blob/main/skills/kolbe-reliability/SKILL.md): Timeouts, bounded retries with jitter, circuit breakers, idempotency, atomic writes, `resilience_audit.py`
+- [Security Engineering](https://github.com/Students-of-Local/kolbe/blob/main/skills/kolbe-security/SKILL.md): OWASP/CWE defense, authn/authz, SSRF/SQLi/XSS/path safety, supply-chain pinning, `security_audit.py`
+- [AI/ML & Agents](https://github.com/Students-of-Local/kolbe/blob/main/skills/kolbe-ai-ml/SKILL.md): Paired zero-regression eval harnesses, RAG, tool safety, `eval_gate.py`
+
+## Sibling Saint Suites
+
+- [Hildegard (Creative)](https://github.com/Students-of-Local/hildegard): Pure creative works
+- [Dunstan (Physical & Hardware)](https://github.com/Students-of-Local/dunstan): Physical engineering
+- [Aquinas (Academic)](https://github.com/Students-of-Local/aquinas): Academic research and study
+- [Ivo (Business & Law)](https://github.com/Students-of-Local/ivo): Business, personal finance, tax, and US state law
+- [Albertus (Science)](https://github.com/Students-of-Local/albertus): Frontier natural sciences

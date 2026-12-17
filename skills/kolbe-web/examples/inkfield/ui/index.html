@@ -1,0 +1,47 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunprint Studio | INKFIELD</title>
+<meta name="description" content="Print a mountain landscape with three inks at Sunprint Studio. Choose a June workshop date and reserve a seat.">
+<link rel="icon" href="/poster.svg">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+<header>
+  <strong dir="ltr"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M0 19h32v3H0zm3 5h26v3H3zm5 5h16v3H8zM0 16a16 16 0 0 1 32 0H19L16 3l-3 13Z"/></svg>INKFIELD</strong>
+  <nav id="languages" aria-label="Language">
+    <a lang="en" href="/en/">English</a><a lang="es" href="/es/">Español</a><a lang="ar" href="/ar/">العربية</a>
+  </nav>
+</header>
+<main>
+  <img id="poster" src="/poster.svg" width="720" height="900" fetchpriority="high" alt="">
+  <article>
+    <p class="kicker" data-copy="kicker"></p>
+    <h1 dir="ltr">Sunprint Studio</h1>
+    <p id="intro" data-copy="intro"></p>
+    <form hidden>
+      <fieldset id="dates">
+        <legend></legend>
+        <input type="radio" name="day" id="date0" value="2027-06-12" checked><label for="date0">June 12</label>
+        <input type="radio" name="day" id="date1" value="2027-06-19"><label for="date1">June 19</label>
+      </fieldset>
+      <button type="submit" id="reserve" data-copy="reserve">Reserve a seat</button>
+      <p class="note" id="cost"></p>
+    </form>
+    <section id="confirmation" hidden>
+      <h2 tabindex="-1" data-copy="held">Seat reserved</h2>
+      <p id="summary"></p>
+      <p id="payment"></p>
+      <a id="checkout" href="/checkout" data-copy="checkout" hidden>Pay workshop fee</a>
+      <button id="check" type="button" hidden data-copy="check">Check payment status</button>
+      <a href="/api/booking" id="calendar" data-copy="calendar">Add to calendar</a>
+      <button type="button" id="cancel" data-copy="cancel">Cancel reservation</button>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <button type="button" id="retry" hidden data-copy="retry">Try again</button>
+    <a id="signin" href="/sign-in" hidden data-copy="signin">Sign in to reserve</a>
+    <a id="signout" href="/sign-out" hidden data-copy="signout">Sign out</a>
+  </article>
+</main>
+</html>

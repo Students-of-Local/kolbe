@@ -1,0 +1,245 @@
+# SPDX-License-Identifier: MIT
+"""Comprehensive contract and behavioral tests for Students-of-Local/kolbe."""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def run_py(script: pathlib.Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-B", str(script), *args],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+class KolbeSuiteTests(unittest.TestCase):
+    def test_manifests_and_skills_present(self):
+        expected_skills = [
+            "kolbe",
+            "kolbe-web",
+            "kolbe-systems",
+            "kolbe-perf",
+            "kolbe-reliability",
+            "kolbe-security",
+            "kolbe-ai-ml",
+        ]
+        for name in expected_skills:
+            skill_md = ROOT / "skills" / name / "SKILL.md"
+            self.assertTrue(skill_md.is_file(), f"Missing {skill_md}")
+            text = skill_md.read_text(encoding="utf-8")
+            self.assertIn(f"name: {name}", text)
+
+        plugin_toml = tomllib.loads((ROOT / "plugin.toml").read_text(encoding="utf-8"))
+        self.assertEqual(plugin_toml["id"], "kolbe")
+        for cmd in plugin_toml["commands"]:
+            self.assertIn(cmd["skill"], expected_skills)
+
+        for rel in (
+            ".claude-plugin/plugin.json",
+            ".claude-plugin/marketplace.json",
+            ".codex-plugin/plugin.json",
+            ".cursor-plugin/plugin.json",
+            "hooks/hooks.json",
+        ):
+            data = json.loads((ROOT / rel).read_text(encoding="utf-8"))
+            self.assertIsInstance(data, dict)
+
+        # Ensure hooks.json has no unsafe CWD fallback (:-.)
+        hooks_txt = (ROOT / "hooks/hooks.json").read_text(encoding="utf-8")
+        self.assertNotIn(":-.", hooks_txt)
+
+    def test_markdown_hygiene_no_dashes_no_lfm_crutches(self):
+        for md in sorted(ROOT.rglob("*.md")):
+            text = md.read_text(encoding="utf-8")
+            rel = md.relative_to(ROOT).as_posix()
+            self.assertNotIn("\u2014", text, f"Em dash found in {rel}")
+            self.assertNotIn("\u2013", text, f"En dash found in {rel}")
+            # Model floor is DeepSeek-V4.1-Flash-1214; LFM should only appear when redirecting to project-90-public.
+            for line in text.splitlines():
+                if re.search(r"\bLFM\d", line, re.I) and "project-90" not in line.lower():
+                    self.fail(f"Unexpected LFM model targeting in {rel}: {line}")
+
+    def test_brand_logo_passes_check_design(self):
+        checker = ROOT / "skills/kolbe-web/scripts/check_design.py"
+        logo = ROOT / "brand/logo.svg"
+        res = run_py(checker, "--logo", str(logo), "--surface", "#FFFFFF", "--json")
+        self.assertEqual(res.returncode, 0, f"logo check failed: {res.stdout}\n{res.stderr}")
+        payload = json.loads(res.stdout)
+        self.assertTrue(payload.get("ok"), payload)
+
+    def test_kolbe_web_templates_pass_html_floor(self):
+        checker = ROOT / "skills/kolbe-web/scripts/check_design.py"
+        templates_dir = ROOT / "skills/kolbe-web/templates"
+        templates = sorted(p for p in templates_dir.iterdir() if p.is_dir())
+        self.assertEqual(len(templates), 8)
+        for tpl in templates:
+            res = run_py(checker, "--html", str(tpl))
+            self.assertEqual(res.returncode, 0, f"Template {tpl.name} failed --html: {res.stdout}\n{res.stderr}")
+
+    def test_arch_check_passes_clean_and_flags_hazards(self):
+        checker = ROOT / "skills/kolbe-systems/scripts/arch_check.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = pathlib.Path(tmp)
+            good = tdir / "clean.py"
+            good.write_text("def add(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
+            ok_res = run_py(checker, str(good), "--json")
+            self.assertEqual(ok_res.returncode, 0, ok_res.stdout)
+
+            bad = tdir / "bad.py"
+            bad.write_text(
+                "def broken(items=[]):\n"
+                "    try:\n"
+                "        items.append(1)\n"
+                "    except:\n"
+                "        return []\n"
+                "    return items\n",
+                encoding="utf-8",
+            )
+            bad_res = run_py(checker, str(bad), "--json")
+            self.assertEqual(bad_res.returncode, 1)
+            data = json.loads(bad_res.stdout)
+            rules = {f["rule"] for f in data["findings"]}
+            self.assertIn("bare-except", rules)
+            self.assertIn("mutable-default", rules)
+
+    def test_bench_gate_promotes_speedup_and_rejects_regression(self):
+        checker = ROOT / "skills/kolbe-perf/scripts/bench_gate.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = pathlib.Path(tmp)
+            fast = tdir / "fast.json"
+            fast.write_text(json.dumps({
+                "baseline_ms": [100.0, 102.0, 99.0, 101.0, 100.5],
+                "candidate_ms": [60.0, 61.0, 59.5, 60.5, 61.5],
+            }), encoding="utf-8")
+            ok_res = run_py(checker, "--input", str(fast), "--min-speedup-pct", "20", "--json")
+            self.assertEqual(ok_res.returncode, 0, ok_res.stdout)
+            self.assertEqual(json.loads(ok_res.stdout)["verdict"], "PROMOTE")
+
+            slow = tdir / "slow.json"
+            slow.write_text(json.dumps({
+                "baseline_ms": [100.0, 101.0, 99.0, 100.5, 100.0],
+                "candidate_ms": [115.0, 118.0, 114.0, 116.0, 117.0],
+            }), encoding="utf-8")
+            bad_res = run_py(checker, "--input", str(slow), "--max-regression-pct", "2.0", "--json")
+            self.assertEqual(bad_res.returncode, 1)
+            self.assertEqual(json.loads(bad_res.stdout)["verdict"], "REJECT")
+
+    def test_resilience_audit_flags_missing_timeouts(self):
+        checker = ROOT / "skills/kolbe-reliability/scripts/resilience_audit.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = pathlib.Path(tmp)
+            good = tdir / "good.py"
+            good.write_text(
+                "import subprocess, urllib.request\n"
+                "def fetch():\n"
+                "    urllib.request.urlopen('https://example.com', timeout=5)\n"
+                "    subprocess.run(['echo', 'ok'], timeout=5, check=True)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(run_py(checker, str(good)).returncode, 0)
+
+            bad = tdir / "bad.py"
+            bad.write_text(
+                "import requests, subprocess\n"
+                "def fetch():\n"
+                "    requests.get('https://example.com')\n"
+                "    subprocess.run(['echo', 'ok'])\n",
+                encoding="utf-8",
+            )
+            bad_res = run_py(checker, str(bad), "--json")
+            self.assertEqual(bad_res.returncode, 1)
+            rules = {f["rule"] for f in json.loads(bad_res.stdout)["findings"]}
+            self.assertIn("missing-http-timeout", rules)
+            self.assertIn("missing-subprocess-timeout", rules)
+
+    def test_security_audit_flags_cwe_hazards_and_passes_repo(self):
+        checker = ROOT / "skills/kolbe-security/scripts/security_audit.py"
+        repo_res = run_py(checker, str(ROOT), "--json")
+        self.assertEqual(repo_res.returncode, 0, repo_res.stdout)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = pathlib.Path(tmp) / "vuln.py"
+            bad.write_text(
+                "import subprocess, yaml\n"
+                "def run(user_input, cur):\n"
+                "    subprocess.run(user_input, shell=True)\n"
+                "    cur.execute(f'SELECT * FROM users WHERE name = {user_input}')\n"
+                "    yaml.load(user_input)\n",
+                encoding="utf-8",
+            )
+            bad_res = run_py(checker, str(bad), "--json")
+            self.assertEqual(bad_res.returncode, 1)
+            rules = {f["rule"] for f in json.loads(bad_res.stdout)["findings"]}
+            self.assertTrue({"subprocess-shell-true", "sql-injection-fstring", "unsafe-yaml-load"} <= rules)
+
+    def test_eval_gate_enforces_zero_regression(self):
+        checker = ROOT / "skills/kolbe-ai-ml/scripts/eval_gate.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = pathlib.Path(tmp)
+            good = tdir / "good.json"
+            good.write_text(json.dumps([
+                {"id": "c1", "baseline_score": 0.70, "candidate_score": 0.90, "baseline_tokens": 1000, "candidate_tokens": 1100},
+                {"id": "c2", "baseline_score": 0.80, "candidate_score": 0.80, "baseline_tokens": 1000, "candidate_tokens": 1050},
+                {"id": "c3", "baseline_score": 0.60, "candidate_score": 0.85, "baseline_tokens": 1000, "candidate_tokens": 1120},
+            ]), encoding="utf-8")
+            ok_res = run_py(checker, "--results", str(good), "--veto-regression", "--max-token-overhead-pct", "20", "--json")
+            self.assertEqual(ok_res.returncode, 0, ok_res.stdout)
+            self.assertEqual(json.loads(ok_res.stdout)["verdict"], "PROMOTE")
+
+            regressed = tdir / "regressed.json"
+            regressed.write_text(json.dumps([
+                {"id": "c1", "baseline_score": 0.50, "candidate_score": 0.95},
+                {"id": "c2", "baseline_score": 0.90, "candidate_score": 0.70},
+            ]), encoding="utf-8")
+            bad_res = run_py(checker, "--results", str(regressed), "--veto-regression", "--json")
+            self.assertEqual(bad_res.returncode, 1)
+            self.assertEqual(json.loads(bad_res.stdout)["verdict"], "REJECT")
+
+    def test_kolbe_hook_checks_clean_and_bad_files(self):
+        hook = ROOT / "hooks/kolbe_hook.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            good = pathlib.Path(tmp) / "ok.py"
+            good.write_text("x = 1\n", encoding="utf-8")
+            self.assertEqual(run_py(hook, "--check", str(good)).returncode, 0)
+
+            bad = pathlib.Path(tmp) / "bad.py"
+            bad.write_text("import subprocess\nsubprocess.run('ls', shell=True)\n", encoding="utf-8")
+            self.assertEqual(run_py(hook, "--check", str(bad)).returncode, 1)
+
+    def test_zero_private_leaks_and_secrets(self):
+        safe_users = (
+            r"user|username|yourname|your-name|you|me|name|alice|bob|charlie|jane|john|jdoe|alex|"
+            r"runner|ubuntu|vscode|codespace|example|demo|student|learner|dev|app|ci|root|admin"
+        )
+        home_re = re.compile(rf"/(?:Users|home)/(?!(?:{safe_users})(?:/|$))[A-Za-z0-9._-]+/")
+        secret_re = re.compile(
+            r"-----BEGIN (?:RSA |OPENSSH |EC |DSA |PGP )?PRIVATE KEY-----|"
+            r"\b(?:ghp_[A-Za-z0-9]{36}|gho_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|AKIA[0-9A-Z]{16})\b"
+        )
+        for p in sorted(ROOT.rglob("*")):
+            if not p.is_file() or ".git" in p.parts or "__pycache__" in p.parts:
+                continue
+            if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff2"}:
+                continue
+            text = p.read_text(encoding="utf-8", errors="ignore")
+            rel = p.relative_to(ROOT).as_posix()
+            self.assertIsNone(home_re.search(text), f"Personal home path leaked in {rel}")
+            self.assertIsNone(secret_re.search(text), f"Secret token leaked in {rel}")
+
+
+if __name__ == "__main__":
+    unittest.main()

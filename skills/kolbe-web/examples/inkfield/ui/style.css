@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+* {box-sizing:border-box}
+:root {--ink:#102e2d; --paper:#f8f5ed; --accent:#a5381f; --rule:#b4bcb0}
+body {margin:auto; background:var(--paper); color:var(--ink); width:min(1120px,90%); font:17px/1.45 "Helvetica Neue",Arial,sans-serif}
+header, nav, header strong, label, .kicker, button {display:flex; align-items:center}
+header {justify-content:space-between; padding:17px 0; border-bottom:1px solid var(--ink)}
+header strong {gap:7px; font-size:24px; font-weight:900; letter-spacing:-1.3px}
+a {display:inline-flex; align-items:center; color:inherit; min-height:44px; text-underline-offset:4px}
+nav {gap:16px; font-size:14px; direction:ltr}
+nav a {text-decoration:none; min-width:44px; justify-content:center}
+nav [aria-current], a:hover {text-decoration:underline; text-decoration-thickness:2px; text-decoration-color:var(--accent)}
+main {display:grid; grid-template-columns:1.08fr 1fr; align-items:center; gap:8%; padding:clamp(28px,5vh,70px) 0}
+img {display:block; width:100%; height:auto; box-shadow:0 12px 22px -14px #102e2d66,0 1px 2px #102e2d25}
+p, h1, h2, fieldset, legend {margin:0; padding:0}
+.kicker {gap:10px; text-transform:uppercase; color:var(--accent); font-size:13px; font-weight:700; letter-spacing:1.6px}
+.kicker::before {content:""; width:32px; height:3px; background:#ee5232}
+:lang(ar) .kicker {letter-spacing:normal; font-size:16px}
+h1 {font:normal clamp(74px,8vw,110px)/.89 "Times New Roman",serif; letter-spacing:-.045em; margin:18px 0 20px}
+[dir=rtl] h1 {text-align:right}
+#intro {max-width:39ch; text-wrap:pretty}
+form, section {margin-top:30px; min-height:244px}
+fieldset {border:0; min-width:0}
+legend {font-weight:600; font-size:15px; margin-bottom:8px}
+label {min-height:54px; gap:12px; cursor:pointer; border-top:1px solid var(--rule); padding:8px 10px; font-weight:500}
+label:last-child {border-bottom:1px solid var(--rule)}
+input {position:absolute; opacity:0; width:1px; height:1px}
+label::before {content:""; width:18px; height:18px; border-radius:50%; border:1px solid currentColor; flex:none}
+input:checked + label {background:#e4e9de}
+input:checked + label::before {background:var(--ink); box-shadow:inset 0 0 0 4px #e4e9de}
+bdi {margin-inline-start:auto; font-size:14px; font-variant-numeric:tabular-nums; white-space:nowrap; direction:ltr}
+button, #checkout {border:none; cursor:pointer; width:100%; padding:13px 18px; margin-top:18px; background:var(--ink); color:var(--paper); line-height:1.4; font-family:inherit; font-size:17px; font-weight:600; min-height:52px; justify-content:space-between; text-decoration:none}
+#reserve::after, #checkout::after {content:"→"; color:#f9b82f; font:24px/1 Arial}
+[dir=rtl] #reserve::after, [dir=rtl] #checkout::after {content:"←"}
+button:hover, #checkout:hover {background:#22544e}
+:disabled {cursor:wait; opacity:.65}
+:focus-visible, input:focus-visible + label {outline:3px solid var(--accent); outline-offset:3px}
+input:focus-visible + label {position:relative}
+.note, #payment, #status, #signout {font-size:15px}
+.note {margin-top:9px; text-align:center}
+h2 {font:normal 38px/1.2 Georgia,serif; letter-spacing:-1px}
+#summary {font-weight:600; margin:12px 0 6px}
+#calendar {margin-top:4px}
+#cancel {margin-top:8px; justify-content:center; background:none; border:1px solid; color:var(--ink)}
+#cancel:hover {color:var(--accent)}
+#status:not(:empty), #signin {margin-top:18px; color:var(--accent)}
+[hidden] {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  img, section {animation:reveal .42s ease-out both}
+  button, label {transition:background-color .16s}
+  #reserve::after {transition:transform .18s}
+  #reserve:hover::after {transform:translateX(4px)}
+  [dir=rtl] #reserve:hover::after {transform:translateX(-4px)}
+  @keyframes reveal {from {opacity:.65; transform:translateY(7px)}}
+}
+@media (max-width:960px) {
+  main {gap:5%; grid-template-columns:1fr 1.1fr}
+  body {font-size:16px}
+  label {gap:8px; padding-inline:6px}
+}
+@media (max-width:760px) {
+  body {max-width:500px}
+  header {padding:7px 0}
+  header strong {gap:4px; font-size:19px; letter-spacing:-1px}
+  header svg {width:24px}
+  nav {gap:7px; font-size:13px}
+  main {display:block; padding:16px 0 28px}
+  img {height:clamp(152px,26svh,272px); object-fit:cover; object-position:50% 46%; margin-bottom:22px}
+  .kicker {font-size:11px}
+  h1 {font-size:clamp(42px,12.6vw,68px); margin:10px 0 12px}
+  form, section {margin-top:20px}
+  label {min-height:50px}
+  button {margin-top:14px}
+  .note {font-size:14px}
+}
+@media (max-width:355px) {
+  header strong {font-size:16px}
+  header svg {width:20px}
+  nav {gap:2px}
+  label, bdi {font-size:13px}
+}
