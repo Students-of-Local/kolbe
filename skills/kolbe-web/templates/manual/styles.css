@@ -29,6 +29,7 @@
   --s3: clamp(2.1rem, 1.6rem + 2vw, 2.9rem);
   --gutter: clamp(1rem, 4vw, 2.5rem);
   --radius: 10px;
+  --code-line: #ffffff1a;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -283,7 +284,7 @@ code {
   padding: 0.5rem 1rem;
   font-size: 0.8125rem;
   color: var(--code-muted);
-  border-bottom: 1px solid #ffffff1a;
+  border-bottom: 1px solid var(--code-line);
 }
 .code pre {
   margin: 0;
