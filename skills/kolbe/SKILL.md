@@ -51,13 +51,12 @@ Each saint pack owns one clean domain so no pack bloats with unrelated rules:
 
 ## 3. Core engineering invariants (every lane)
 
-1. **Red-first proof over claims.** Never declare a bug fixed or feature done from compilation or exit code 0 alone. Write a failing test or benchmark first, run it to watch it fail, make the change, and run the verifier again. Quote the exact command and measured output.
-2. **Parse, do not validate; single source of truth.** Model domain invariants in types and schemas at the system boundary so illegal states are unrepresentable. Keep pure decision logic in a functional core and I/O in a thin imperative shell.
-3. **Deep modules behind narrow seams.** Prefer fewer, deeper modules with clean interfaces over shallow wrapper layers. Delete dead code and fake seams instead of layering around them.
-4. **Ultrafast by measurement.** Never guess a bottleneck. Measure latency, throughput, allocations, or query plans before and after with paired runs (`kolbe-perf/scripts/bench_gate.py`). Reject any change that regresses p95 or correctness.
-5. **Fail closed and bound every resource.** Every network call, DB query, file read, queue, and retry loop must have an explicit timeout, size cap, and deterministic failure mode.
-6. **Zero-regression skill discipline.** Every skill, prompt, or agent workflow change must beat or tie the bare baseline on paired held-out tasks (`kolbe-ai-ml/scripts/eval_gate.py`). Prune instructions that add token drag without measured lift.
-7. **Privacy and secret hygiene.** Never commit credentials, private tokens, personal home paths, or private infrastructure details into code, tests, logs, or docs.
+1. **Iron Law of Fresh Verification Proof.** Never declare a bug fixed, UI good, or feature done from compilation, exit code 0, or a prior run alone. Write a failing test at the public seam or run the live verifier fresh in this turn, inspect full output (and rendered screenshots for UI), and quote the exact command and measured result.
+2. **References first and ruthless chrome reduction (UI/UX).** Never design a UI from cold defaults. Pull 2 to 3 real references first, match their low chrome density ("ship less, ship better"), polish Settings/dialogs to the hero bar, use real human domain names, and use `<canvas>`/WebGL2 semantic zoom past ~100 dynamic nodes (`kolbe-web/references/ui-craft-and-references.md`).
+3. **Frontier grilling for ambiguity, direct action for clarity.** On ambiguous or one-way-door work, ask one clean frontier round with `Recommended` defaults (never ask facts you can inspect yourself; `kolbe-systems/references/engineering-grilling.md`). On clear small work, execute directly.
+4. **Parse, do not validate; deep modules behind narrow seams.** Model domain invariants in boundary types so illegal states are unrepresentable; keep pure logic in a functional core and I/O in a thin shell; delete fake seams and one-caller wrappers.
+5. **Ultrafast by measurement & bounded resources.** Measure latency/throughput with paired runs (`kolbe-perf/scripts/bench_gate.py`), bound every timeout/queue/retry/page size, and fail closed on untrusted inputs.
+6. **Zero-regression skill discipline & privacy hygiene.** Every skill change must beat or tie the bare baseline on paired held-out tasks (`kolbe-ai-ml/scripts/eval_gate.py`). Never commit secrets, personal paths, or private infrastructure details.
 
 ## 4. Default tooling stack (LSS, LSB, LSC)
 

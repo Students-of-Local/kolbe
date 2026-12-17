@@ -9,11 +9,11 @@ Build software that stays clear, fast, and changeable under load. Follow first-p
 
 ## Quick path
 
-1. **State the contract first.** Define inputs, outputs, invariants, error taxonomy, and persistence boundaries before writing implementation code.
+1. **Grill the frontier, then state the contract.** For ambiguous or architectural work, follow `references/engineering-grilling.md` (look up repo facts yourself, ask only settled frontier questions with `Recommended` defaults in one round). Define inputs, outputs, invariants, error taxonomy, and persistence boundaries before writing code.
 2. **Design deep modules behind narrow seams.** Hide state machines, retries, parsing, and caching behind small, stable interfaces. Reject pass-through wrappers that add indirection without encapsulating complexity.
 3. **Separate functional core from imperative shell.** Put parsing, domain rules, state transitions, and validation into pure functions with zero I/O. Keep sockets, filesystem, database, and clock access in a thin outer shell.
 4. **Parse, do not validate.** Convert untrusted strings, JSON, env vars, and HTTP payloads into strict typed domain objects once at the boundary. Never re-check raw strings deep inside business logic.
-5. **Prove with red-first tests.** Add a focused test that reproduces the bug or asserts the new contract before editing production code. Verify it fails for the right reason, implement the fix, and verify the full test suite passes.
+5. **Prove with seam-first TDD and the Verification Iron Law.** Write a failing test at the public seam before editing production code, verify it fails for the right reason, implement the fix, and never claim completion without fresh command output in the same turn (`references/engineering-grilling.md`). Lead PRs with the human problem and verified outcome, not a raw file inventory.
 6. **Run the static architecture gate:**
    ```sh
    python3 scripts/arch_check.py <src_dir>
