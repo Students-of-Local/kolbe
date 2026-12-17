@@ -24,9 +24,7 @@ need none of these. Keep the visual review and performance checks below on every
 
 If you read nothing else, do these steps.
 
-1. **Brief in four lines**: who visits and on what, the one sentence the page serves, the real material (names,
-   prices, photos, quotes with permission), and the constraints (brand, stack, languages). Never invent a
-   testimonial, a customer logo, a statistic or a price.
+1. **References & brief first**: Read `references/ui-craft-and-references.md`. Pull 2 to 3 real best-in-class references before writing UI code, record their chrome budget, and write a four-line brief (who visits and on what, the one sentence the page serves, real human material/names, constraints). Never invent a testimonial, logo, stat, price, or robotic placeholder (`Project-1.0`). For novel app UIs, show 2 to 3 distinct mockups first and strip every non-essential panel, badge, or sidebar clutter (polishing Settings and dialogs to the exact same bar). Past ~100 dynamic nodes, use `<canvas>`/WebGL2 with semantic zoom instead of DOM SVG.
 2. **Copy the closest template** from `templates/` into a new `site/` folder in your working folder and replace every
    word with the real ones. No template fits: start from `references/tokens.css` and section 3.
 3. **Set the system** (section 2): type scale, space scale, colour by role in light and dark, motion. Every colour and
