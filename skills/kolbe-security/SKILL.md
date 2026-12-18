@@ -29,6 +29,12 @@ Build systems that fail closed, enforce least privilege, and neutralize injectio
    Fix every `CRITICAL` and `HIGH` finding before merging. Never silence a real vulnerability to pass a scan.
 5. **Write security regression tests.** For every auth boundary, path sanitizer, SSRF guard, or webhook verifier, add a test asserting that the malicious input is explicitly rejected (403/400/exception).
 
+## Post-quantum cryptography (NIST FIPS 203 / 204 / 205)
+
+- **Key exchange and encrypted envelopes:** Enable hybrid PQ KEM (`X25519MLKEM768` / `ML-KEM-768` FIPS 203 + X25519) on TLS 1.3 endpoints and encrypted payloads to stop harvest-now-decrypt-later (HNDL) attacks.
+- **Signatures and long-lived trust roots:** Pair `ML-DSA-65` (FIPS 204) or `SLH-DSA` (FIPS 205) with Ed25519 for software updates, release manifests, and long-lived root keys; carry explicit algorithm IDs in headers/manifests for crypto agility.
+- **Vetted implementations only:** Use audited libraries (`rustls`/aws-lc-rs, OpenSSL 3.5+, BoringSSL, liboqs) and never roll custom primitives.
+
 ## Explicit Trusted Computing Base (TCB) and FFI boundaries
 
 - **Enumerate trusted vs untrusted components:** Document every component that must be trusted (specifications, verification kernels, auth gateways, bootstrap binaries, OS/hardware assumptions) separately from untrusted components (solvers, optimizers, generators) whose outputs are independently checked.

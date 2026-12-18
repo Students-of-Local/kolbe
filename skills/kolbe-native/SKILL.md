@@ -7,10 +7,12 @@ description: "Fully native desktop and mobile app engineering (macOS, Windows, L
 
 Build desktop and mobile applications **fully native, with zero equivocation**. Never start a new desktop or mobile app in Electron, Tauri, NW.js, Capacitor, Cordova, or any Chromium/WebView wrapper. Native binaries launch in milliseconds, keep memory footprints small, pace frames directly on the GPU, and honor real OS accessibility and input conventions.
 
-## Toolkit selection (no web wrappers for greenfield apps)
+## Toolkit selection (measured native, never web wrappers for greenfield apps)
 
-1. **Cross-platform desktop, mobile, or GPU-rich UI:** Default to **[Rune](https://github.com/anomalyco/rune)** (MIT, Rust GPU-native UI: Apple Metal on macOS/iOS, DX12 on Windows, Vulkan/Wayland/X11 on Linux, Android, and WebGPU/WebGL2; proven in production by OpenCode Desktop replacing Electron) or **GPUI** (`zed-industries/zed`). Pin one exact git `rev` plus its matching workspace `[patch.crates-io]` block and verify alignment with `rune check`.
-2. **Single-OS native apps:** Use the platform's first-party native toolkit directly:
+Pick the best native stack by measured cold start, idle RSS, 60/120 Hz frame pacing, OS integration, and maintenance cost (never by hype or habit):
+
+1. **Cross-platform desktop, mobile, or GPU-rich UI:** Evaluate **[Rune](https://github.com/anomalyco/rune)** (MIT, 12k+ stars, Rust GPU-native UI: Apple Metal on macOS/iOS, DX12 on Windows, Vulkan/Wayland/X11 on Linux, Android, WebGPU/WebGL2; proven in OpenCode Desktop v2.6.0 with virtual-clock headless rendering; pin exact `rev` + `[patch.crates-io]` and weigh pre-1.0 churn) vs **GPUI** (`zed-industries/zed`, 97k+ stars) vs **OS-native UI over a shared Rust core** (`UniFFI` / C ABI). Keep whichever wins on real startup, RSS, frame-pacing, and OS-chrome checks.
+2. **Single-OS native apps (or deep OS integration):** Use the platform's first-party native toolkit directly:
    - **macOS:** SwiftUI + AppKit (Metal where custom rendering is needed)
    - **iOS / iPadOS:** SwiftUI + UIKit
    - **Windows:** WinUI 3 / Windows App SDK (or Rust + DX12/Rune)
@@ -50,6 +52,11 @@ Build desktop and mobile applications **fully native, with zero equivocation**. 
 | **Linux** | GTK4/Adwaita or KDE/Qt conventions; Wayland-first with clean X11 fallback; XDG portals for file pickers/notifications; avoid macOS-only menu assumptions |
 | **iOS / iPadOS** | Touch-first (`>= 44pt` targets); safe area insets; Dynamic Type; `NavigationStack` and iPad split views; gesture-friendly back navigation |
 | **Android** | Material 3; predictive back gesture; haptics; adaptive layouts across compact, medium, and expanded window size classes |
+
+## Signed, atomic, rollback-safe updates
+
+- Sign release manifests and binaries with pinned keys (Ed25519 + hybrid post-quantum `ML-DSA` for long-lived roots; TUF, Sparkle EdDSA, or signed MSIX/Flatpak), enforce monotonic anti-rollback version checks, and verify SHA-256 digests before touching the installed app.
+- Stage downloads in a sibling directory, apply atomically on restart (A/B slot or atomic replace), run a post-launch health probe, and auto-rollback to the previous verified binary if startup crashes or fails health check. Prefer compact binary deltas, honor user update channels, and never run `curl | sh` or unverified remote code.
 
 ## Anti-patterns to reject
 
