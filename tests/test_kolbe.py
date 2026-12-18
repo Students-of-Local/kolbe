@@ -330,6 +330,83 @@ class KolbeSuiteTests(unittest.TestCase):
             self.assertEqual(leg_res.returncode, 0, leg_res.stdout)
             self.assertEqual(json.loads(leg_res.stdout)["warn_count"], 1)
 
+            # Ancestor SKIP_DIRS directory (e.g. .../build/app) must NOT skip the audited project
+            under_build = pathlib.Path(tmp) / "build" / "electron_app"
+            under_build.mkdir(parents=True)
+            (under_build / "package.json").write_text(
+                json.dumps({"dependencies": {"electron": "^35.0.0"}}),
+                encoding="utf-8",
+            )
+            self.assertEqual(run_py(checker, str(under_build), "--json").returncode, 1)
+
+            # Cargo subtables, renamed package = "tauri", multi-entry patch.crates-io, and non-dep homepage
+            cargo_edge = pathlib.Path(tmp) / "cargo_edge"
+            cargo_edge.mkdir()
+            (cargo_edge / "Cargo.toml").write_text(
+                '[package]\nname = "demo"\nversion = "0.1.0"\nhomepage = "https://github.com/anomalyco/rune"\n\n'
+                '[dependencies.tauri]\nversion = "2"\n\n'
+                '[dependencies]\nshell = { package = "wry", version = "0.40" }\n\n'
+                '[patch.crates-io]\n'
+                'other = { git = "https://github.com/example/other.git", rev = "01234567" }\n'
+                'rune = { git = "https://github.com/anomalyco/rune.git", branch = "dev" }\n',
+                encoding="utf-8",
+            )
+            ce_res = run_py(checker, str(cargo_edge), "--json")
+            self.assertEqual(ce_res.returncode, 1)
+            ce_data = json.loads(ce_res.stdout)
+            ce_rules = [f["rule"] for f in ce_data["findings"]]
+            self.assertEqual(ce_rules.count("web-wrapper-dependency"), 2)
+            self.assertEqual(ce_rules.count("unpinned-rune-git-dep"), 1)
+
+            # Clean Cargo with homepage referencing anomalyco/rune must not false-fail
+            clean_home = pathlib.Path(tmp) / "clean_home"
+            clean_home.mkdir()
+            (clean_home / "Cargo.toml").write_text(
+                '[package]\nname = "demo"\nversion = "0.1.0"\nhomepage = "https://github.com/anomalyco/rune"\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(run_py(checker, str(clean_home), "--json").returncode, 0)
+
+            # Malformed manifests fail closed
+            malformed = pathlib.Path(tmp) / "malformed"
+            malformed.mkdir()
+            (malformed / "package.json").write_text('{"dependencies": {"electron": "1",}}', encoding="utf-8")
+            mf_res = run_py(checker, str(malformed), "--json")
+            self.assertEqual(mf_res.returncode, 1)
+            self.assertEqual(json.loads(mf_res.stdout)["findings"][0]["rule"], "manifest-parse-error")
+
+            # UI parser edge cases: trait decl + async tokio::fs pass; single-line Rust + Kotlin Composable URL fail
+            ui_clean = pathlib.Path(tmp) / "ui_clean"
+            ui_clean.mkdir()
+            (ui_clean / "lib.rs").write_text(
+                "trait Widget {\n    fn render(&mut self);\n}\n"
+                "fn on_ready() {\n    let _ = std::fs::read_to_string(\"ok.toml\");\n}\n"
+                "fn view() {\n"
+                "    spawn(async { let _ = tokio::fs::read_to_string(\"x\").await; let _ = tokio::fs::File::open(\"y\").await; });\n"
+                "    let _url = \"https://example.com/a\";\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(run_py(checker, str(ui_clean), "--json").returncode, 0)
+
+            ui_bad = pathlib.Path(tmp) / "ui_bad"
+            ui_bad.mkdir()
+            (ui_bad / "one_line.rs").write_text(
+                'fn view() { let _ = std::fs::read_to_string("a.txt"); }\n',
+                encoding="utf-8",
+            )
+            (ui_bad / "Screen.kt").write_text(
+                "@Composable\n"
+                "fun Screen(onClick: () -> Unit = {}) {\n"
+                '    val body = URL("https://example.com/api").readText()\n'
+                "}\n",
+                encoding="utf-8",
+            )
+            ub_res = run_py(checker, str(ui_bad), "--json")
+            self.assertEqual(ub_res.returncode, 1)
+            ub_files = {f["file"] for f in json.loads(ub_res.stdout)["findings"] if f["rule"] == "ui-thread-blocking-io"}
+            self.assertEqual(ub_files, {"one_line.rs", "Screen.kt"})
+
     def test_kolbe_hook_checks_clean_and_bad_files(self):
         hook = ROOT / "hooks/kolbe_hook.py"
         with tempfile.TemporaryDirectory() as tmp:
