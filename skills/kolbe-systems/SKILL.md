@@ -28,6 +28,11 @@ Build software that stays clear, fast, and changeable under load. Follow first-p
 - **Bounded responses:** Paginate every list endpoint with cursor pagination and an explicit max page size. Never return unbounded table scans.
 - **Zero-downtime schema changes:** Use expand-and-contract migrations (add nullable column -> backfill -> dual-write -> switch reads -> drop legacy column). Never run blocking table rewrites on live hot tables without a migration plan.
 
+### Determinism and release-build soundness
+- **Ban accidental iteration order in deterministic pipelines:** In compilers, build tools, serializers, proof checkers, and content-addressed pipelines, never rely on hash-table iteration order. Enforce `BTreeMap`/`BTreeSet` via `clippy.toml` `disallowed-types` (banning `std::collections::HashMap` and `HashSet` in deterministic crates) or sort keys explicitly before hashing or emitting output.
+- **Keep pure core crates free of OS/GPU/windowing dependencies:** Isolate domain state, tokens, layout, and codecs in `#![no_std]`/`alloc` or pure stdlib crates decoupled from UI backends and network/filesystem handles so unit tests run deterministically in milliseconds.
+- **Never hide soundness checks behind `debug_assert!`:** Ask what the worst outcome is if the condition is false in a release build. If it can produce a silent wrong answer or corrupt state, promote it to an always-on `assert!`. Code gated on `debug_assertions` must never change a verdict, emitted bytes, or a cache record.
+
 ### Refactoring and simplification
 - **40% simplification check:** After a feature passes tests, inspect every helper, flag, and abstraction. Delete any seam with only one caller and no boundary isolation value.
 - **Trace every "cannot" to `file:line`:** Never assume a runtime, compiler, or library limitation from memory. Inspect the exact source line or run a 10-line falsifying spike.
@@ -41,6 +46,7 @@ Skip style nitpicks that a formatter or linter already owns.
 
 ## Cross-saint hops
 
+- Need fully native desktop or mobile apps (Rune, GPUI, SwiftUI, WinUI 3, GTK4, Compose)? Open [kolbe-native](../kolbe-native/SKILL.md).
 - Need responsive frontend UI, `:root` design tokens, SEO, or Core Web Vitals? Open [kolbe-web](../kolbe-web/SKILL.md).
 - Need profiling, microbenchmark gating, or algorithmic speedup? Open [kolbe-perf](../kolbe-perf/SKILL.md).
 - Need retries, circuit breakers, or fault-injection proof? Open [kolbe-reliability](../kolbe-reliability/SKILL.md).

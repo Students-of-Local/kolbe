@@ -28,4 +28,4 @@ jobs:
       - name: Run Kolbe static security & resilience audits on repo
         run: |
           python3 skills/kolbe-security/scripts/security_audit.py .
-          python3 skills/kolbe-reliability/scripts/resilience_audit.py skills/kolbe-systems skills/kolbe-perf skills/kolbe-reliability skills/kolbe-security skills/kolbe-ai-ml hooks
+          python3 skills/kolbe-reliability/scripts/resilience_audit.py skills/kolbe-native skills/kolbe-systems skills/kolbe-perf skills/kolbe-reliability skills/kolbe-security skills/kolbe-ai-ml hooks

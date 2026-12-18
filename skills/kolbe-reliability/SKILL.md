@@ -34,6 +34,11 @@ Design software that stays predictable under partial outages, slow dependencies,
 - **Handle-strict resource cleanup:** Stop task-started processes and resources (dev servers, watchers, tunnels, preview processes, temp DBs/branches) strictly by recorded handle (task ID, or PID after verifying its command line), never by port, process name, or wildcard pattern (`pkill`, `killall`, `fuser -k`). Cancel any recurring timers or scheduled jobs created by the run before exiting or dropping work.
 - Make background workers resumable after a crash: checkpoint progress durably and assume any job can be delivered at least once.
 
+## High-assurance soundness and `unsafe` verification
+
+- **Dual-build differential checks:** In compilers, checkers, and safety-critical services, track surviving `debug_assert!` sites in a checked ledger and run release vs debug-assertions-enabled differential tests over real corpora so release builds never silently diverge.
+- **Content-addressed Miri receipts for `unsafe` Rust crates:** Gate every `unsafe` crate with Miri across **both** aliasing models (`Stacked Borrows` and `-Zmiri-tree-borrows`) using `-Zmiri-many-seeds=0..16 -Zmiri-strict-provenance -Zmiri-symbolic-alignment-check`, plus a dedicated `-C target-feature=...` pass confirming SIMD/CPU-feature paths actually execute. Run in a fresh temporary `CARGO_TARGET_DIR` (preventing stale binaries from vouching for edited code) and record a SHA-256 staleness key over crate sources, `Cargo.lock`, and `rustc --version`.
+
 ## Outcome over proxy
 
 Process status (`active`, exit code 0, port open) is never proof of system health. Verify real end-to-end work: request completes within SLO, state persists across restart, and synthetic fault triggers expected fallback/alert without corrupting data.

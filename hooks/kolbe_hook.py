@@ -19,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK_DESIGN = ROOT / "skills" / "kolbe-web" / "scripts" / "check_design.py"
+NATIVE_AUDIT = ROOT / "skills" / "kolbe-native" / "scripts" / "native_audit.py"
 SECURITY_AUDIT = ROOT / "skills" / "kolbe-security" / "scripts" / "security_audit.py"
 RESILIENCE_AUDIT = ROOT / "skills" / "kolbe-reliability" / "scripts" / "resilience_audit.py"
 
@@ -38,6 +39,16 @@ def inspect_file(path: Path) -> list[str]:
         )
         if res.returncode != 0:
             errors.append(f"[Kolbe web-check] {path.name}:\n{(res.stdout + res.stderr).strip()}")
+    if (ext in {".rs", ".swift", ".kt"} or path.name == "Cargo.toml") and NATIVE_AUDIT.is_file():
+        res = subprocess.run(
+            [sys.executable, "-B", str(NATIVE_AUDIT), str(path)],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        if res.returncode != 0:
+            errors.append(f"[Kolbe native-check] {path.name}:\n{(res.stdout + res.stderr).strip()}")
     if ext in {".py", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".yml", ".yaml"}:
         for label, script in (("security", SECURITY_AUDIT), ("resilience", RESILIENCE_AUDIT)):
             if not script.is_file():
