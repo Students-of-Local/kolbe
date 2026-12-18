@@ -407,6 +407,37 @@ class KolbeSuiteTests(unittest.TestCase):
             ub_files = {f["file"] for f in json.loads(ub_res.stdout)["findings"] if f["rule"] == "ui-thread-blocking-io"}
             self.assertEqual(ub_files, {"one_line.rs", "Screen.kt"})
 
+            # Char literals ('"', '}') in Rust and @Composable slot types / single-expr functions in Kotlin
+            char_and_kt = pathlib.Path(tmp) / "char_and_kt"
+            char_and_kt.mkdir()
+            (char_and_kt / "char_bad.rs").write_text(
+                "fn is_quote(c: char) -> bool { c == '\"' }\n"
+                "fn view() {\n"
+                "    let q = '\"';\n"
+                "    let b = '}';\n"
+                '    let _ = std::fs::read_to_string("a.txt");\n'
+                "}\n",
+                encoding="utf-8",
+            )
+            (char_and_kt / "SlotClean.kt").write_text(
+                "data class NavTab(val label: String, val content: @Composable () -> Unit)\n"
+                "@Composable\n"
+                "fun Greeting(s: String) = Text(s)\n"
+                "fun backgroundWorker() {\n"
+                '    val x = URL("https://example.com/ok").readText()\n'
+                "}\n",
+                encoding="utf-8",
+            )
+            (char_and_kt / "SingleExprBad.kt").write_text(
+                "@Composable\n"
+                'fun BadBanner() = Text(URL("https://example.com/bad").readText())\n',
+                encoding="utf-8",
+            )
+            ck_res = run_py(checker, str(char_and_kt), "--json")
+            self.assertEqual(ck_res.returncode, 1)
+            ck_files = {f["file"] for f in json.loads(ck_res.stdout)["findings"] if f["rule"] == "ui-thread-blocking-io"}
+            self.assertEqual(ck_files, {"char_bad.rs", "SingleExprBad.kt"})
+
     def test_kolbe_hook_checks_clean_and_bad_files(self):
         hook = ROOT / "hooks/kolbe_hook.py"
         with tempfile.TemporaryDirectory() as tmp:

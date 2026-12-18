@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import tomllib
@@ -66,7 +67,7 @@ THEME_NAME_RE = re.compile(r"(?:theme|tokens?|palette|colors?)", re.IGNORECASE)
 UI_FUNC_RE = {
     ".rs": re.compile(r"\bfn\s+(?:view|render|paint|draw|layout|build_ui|ui)\s*(?:<[^>]*>)?\s*\("),
     ".swift": re.compile(r"\bvar\s+body\s*:\s*some\s+(?:View|Scene)\b|\bfunc\s+(?:draw|layoutSubviews)\s*\("),
-    ".kt": re.compile(r"@Composable\b|\boverride\s+fun\s+onDraw\s*\("),
+    ".kt": re.compile(r"^\s*@Composable\b|\boverride\s+fun\s+onDraw\s*\("),
 }
 
 BLOCKING_CALL_RE = {
@@ -94,7 +95,7 @@ RAW_HEX_COLOR_RE = re.compile(
     r"(?:Color(?:::|\s*\()|rgb\s*\(|rgba\s*\(|hex\s*\()\s*(?:0x[0-9a-fA-F]{6,8}|[\"']#[0-9a-fA-F]{6,8}[\"'])"
 )
 
-RUNE_GIT_RE = re.compile(r"github\.com/anomalyco/rune(?:\.git)?(?:/|$)", re.IGNORECASE)
+RUNE_GIT_RE = re.compile(r"github\.com[:/]anomalyco/rune(?:\.git)?(?:/|$)", re.IGNORECASE)
 REV_HEX_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 
@@ -102,13 +103,13 @@ def collect_files(target: Path) -> list[Path]:
     if target.is_file():
         return [] if target.is_symlink() else [target]
     found: list[Path] = []
-    for p in sorted(target.rglob("*")):
-        if p.is_symlink() or not p.is_file():
-            continue
-        rel_parts = p.relative_to(target).parts
-        if any(part in SKIP_DIRS for part in rel_parts):
-            continue
-        found.append(p)
+    for root, dirs, files in os.walk(target, followlinks=False):
+        dirs[:] = [d for d in sorted(dirs) if d not in SKIP_DIRS]
+        root_path = Path(root)
+        for fname in sorted(files):
+            p = root_path / fname
+            if not p.is_symlink() and p.is_file():
+                found.append(p)
     return found
 
 
@@ -316,6 +317,38 @@ def lex_source(text: str, ext: str) -> tuple[list[str], list[str]]:
                     i += 1
                 continue
 
+        # Rust/Kotlin single-quoted character literals ('"', '}', '\'', '\\', '\u{...}')
+        # without touching Rust lifetimes ('a, 'static).
+        if ext in {".rs", ".kt"} and ch == "'":
+            if i + 2 < n and text[i + 1] != "\\" and text[i + 1] != "\n" and text[i + 2] == "'":
+                lit = text[i : i + 3]
+                no_comments.append(lit)
+                structural.append("' '")
+                i += 3
+                continue
+            if i + 3 < n and text[i + 1] == "\\":
+                j = i + 2
+                if j < n and text[j] == "u" and j + 1 < n and text[j + 1] == "{":
+                    end_brace = text.find("}", j + 2)
+                    if end_brace != -1 and end_brace + 1 < n and text[end_brace + 1] == "'":
+                        lit = text[i : end_brace + 2]
+                        no_comments.append(lit)
+                        structural.append(" " * len(lit))
+                        i = end_brace + 2
+                        continue
+                elif j + 1 < n and text[j + 1] == "'":
+                    lit = text[i : j + 2]
+                    no_comments.append(lit)
+                    structural.append(" " * len(lit))
+                    i = j + 2
+                    continue
+                elif j + 3 < n and text[j] in {"x", "u"} and text[j + 3] == "'":
+                    lit = text[i : j + 4]
+                    no_comments.append(lit)
+                    structural.append(" " * len(lit))
+                    i = j + 4
+                    continue
+
         # Double-quoted string literal (including """ triple-quoted in Swift/Kotlin)
         if ch == '"':
             if text.startswith('"""', i):
@@ -339,8 +372,9 @@ def lex_source(text: str, ext: str) -> tuple[list[str], list[str]]:
             while i < n:
                 c = text[i]
                 if c == "\\" and i + 1 < n:
+                    esc_next = text[i + 1]
                     no_comments.append(text[i : i + 2])
-                    structural.append("  ")
+                    structural.append(" \n" if esc_next == "\n" else "  ")
                     i += 2
                     continue
                 if c == '"':
@@ -407,6 +441,13 @@ def check_ui_source(path: Path, rel: str, has_theme_module: bool) -> list[dict[s
                 elif ch == ";" and paren_depth == 0:
                     # Trait/interface declaration with no body
                     state = "outside"
+                elif ext == ".kt" and ch == "=" and paren_depth == 0:
+                    # Kotlin single-expression function (`@Composable fun Foo() = ...`):
+                    # audit the expression on this line and exit signature mode.
+                    body_segments.append(st_line[pos + 1 :])
+                    state = "outside"
+                    pos = line_len
+                    continue
                 elif ch == "{" and paren_depth == 0:
                     state = "body"
                     brace_depth = 1
