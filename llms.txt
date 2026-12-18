@@ -5,6 +5,7 @@
 ## Core Skills
 
 - [Master Router](https://github.com/Students-of-Local/kolbe/blob/main/SKILL.md): Domain routing, saint boundaries, cross-hop protocol, and core engineering invariants
+- [Native Desktop & Mobile](https://github.com/Students-of-Local/kolbe/blob/main/skills/kolbe-native/SKILL.md): Fully native OS toolkits & GPU-native Rust (Rune, GPUI), zero Electron/WebView wrappers, native accessibility, frame pacing, `native_audit.py`
 - [Web Design & UI/UX](https://github.com/Students-of-Local/kolbe/blob/main/skills/kolbe-web/SKILL.md): Responsive HTML/CSS/TS craft, `:root` tokens, SEO, Agent-Native Web, Core Web Vitals, 8 templates, Inkfield full-stack example
 - [Systems Engineering](https://github.com/Students-of-Local/kolbe/blob/main/skills/kolbe-systems/SKILL.md): Deep modules, parse-don't-validate, functional core / imperative shell, red-first tests, `arch_check.py`
 - [Ultrafast Performance](https://github.com/Students-of-Local/kolbe/blob/main/skills/kolbe-perf/SKILL.md): Profiling, complexity, SQL plans, memory locality, interleaved paired `bench_gate.py`

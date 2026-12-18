@@ -30,6 +30,7 @@ class KolbeSuiteTests(unittest.TestCase):
     def test_manifests_and_skills_present(self):
         expected_skills = [
             "kolbe",
+            "kolbe-native",
             "kolbe-web",
             "kolbe-systems",
             "kolbe-perf",
@@ -265,6 +266,69 @@ class KolbeSuiteTests(unittest.TestCase):
             bad_res = run_py(checker, "--results", str(regressed), "--veto-regression", "--json")
             self.assertEqual(bad_res.returncode, 1)
             self.assertEqual(json.loads(bad_res.stdout)["verdict"], "REJECT")
+
+    def test_native_audit_flags_wrappers_unpinned_rune_and_ui_blocking_io(self):
+        checker = ROOT / "skills/kolbe-native/scripts/native_audit.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            clean = pathlib.Path(tmp) / "clean_rune"
+            (clean / "src").mkdir(parents=True)
+            (clean / "Cargo.toml").write_text(
+                '[package]\nname = "app"\nversion = "0.1.0"\n\n'
+                '[dependencies]\n'
+                'rune = { git = "https://github.com/anomalyco/rune.git", rev = "4340375e8db571c50d4329e789070c36d99639da" }\n',
+                encoding="utf-8",
+            )
+            (clean / "src" / "theme.rs").write_text("pub const ACCENT: u32 = 0x1E66F5;\n", encoding="utf-8")
+            (clean / "src" / "main.rs").write_text(
+                "fn view(state: &State) -> Element {\n    text(&state.title)\n}\n",
+                encoding="utf-8",
+            )
+            ok_res = run_py(checker, str(clean), "--json")
+            self.assertEqual(ok_res.returncode, 0, ok_res.stdout)
+            self.assertEqual(json.loads(ok_res.stdout)["fail_count"], 0)
+
+            bad = pathlib.Path(tmp) / "bad_app"
+            (bad / "src").mkdir(parents=True)
+            (bad / "package.json").write_text(
+                json.dumps({"dependencies": {"electron": "^35.0.0"}}),
+                encoding="utf-8",
+            )
+            (bad / "Cargo.toml").write_text(
+                '[dependencies]\n'
+                'tauri = "2.0"\n'
+                'rune = { git = "https://github.com/anomalyco/rune.git", branch = "dev" }\n',
+                encoding="utf-8",
+            )
+            (bad / "src" / "theme.rs").write_text("pub const BG: u32 = 0x111111;\n", encoding="utf-8")
+            (bad / "src" / "ui.rs").write_text(
+                "fn view() {\n"
+                "    let _ = std::fs::read_to_string(\"cfg.toml\");\n"
+                "    let _a = Color::rgb(0x112233);\n"
+                "    let _b = Color::rgb(0x445566);\n"
+                "    let _c = Color::rgb(0x778899);\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            bad_res = run_py(checker, str(bad), "--json")
+            self.assertEqual(bad_res.returncode, 1)
+            data = json.loads(bad_res.stdout)
+            rules = {f["rule"] for f in data["findings"]}
+            self.assertIn("web-wrapper-dependency", rules)
+            self.assertIn("unpinned-rune-git-dep", rules)
+            self.assertIn("ui-thread-blocking-io", rules)
+            self.assertIn("scattered-raw-colors", rules)
+
+            # Legacy shell flag downgrades web-wrapper-dependency only; other FAILs still block
+            legacy_only = pathlib.Path(tmp) / "legacy_only"
+            legacy_only.mkdir()
+            (legacy_only / "package.json").write_text(
+                json.dumps({"devDependencies": {"electron": "^35.0.0"}}),
+                encoding="utf-8",
+            )
+            self.assertEqual(run_py(checker, str(legacy_only), "--json").returncode, 1)
+            leg_res = run_py(checker, str(legacy_only), "--allow-legacy-shell", "--json")
+            self.assertEqual(leg_res.returncode, 0, leg_res.stdout)
+            self.assertEqual(json.loads(leg_res.stdout)["warn_count"], 1)
 
     def test_kolbe_hook_checks_clean_and_bad_files(self):
         hook = ROOT / "hooks/kolbe_hook.py"

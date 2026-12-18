@@ -10,6 +10,11 @@ description = "Route software, web, AI/ML, performance, reliability, or security
 skill = "kolbe"
 
 [[commands]]
+name = "native"
+description = "Build and audit a fully native desktop or mobile app (zero Electron/WebView)"
+skill = "kolbe-native"
+
+[[commands]]
 name = "web"
 description = "Build and audit a fast, responsive, accessible site or UI"
 skill = "kolbe-web"

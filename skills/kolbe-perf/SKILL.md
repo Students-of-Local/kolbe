@@ -35,6 +35,10 @@ Make systems measurably faster without sacrificing correctness, readability, or 
 - Cache deterministic expensive computations with bounded LRU/TTL caches and stampede protection (singleflight).
 - Compile regexes, templates, and prepared SQL statements once at startup, never inside hot loops.
 
+### Native desktop & mobile (pair with `kolbe-native`)
+- Budget: cold start to first interactive frame `<= 500 ms` (`<= 250 ms` warm), idle desktop RSS `<= 120 MB` (zero Electron/Chromium multi-process tax), and 60/120 Hz frame pacing (`<= 16.6 ms` / `<= 8.3 ms` frame time).
+- Show the first frame immediately (CPU-first boot path while GPU pipelines warm up, deferring slow startup work to `on_ready`), never run file or network I/O on the UI/frame thread, and pass video/camera buffers via zero-copy OS surfaces (`IOSurface`, D3D shared textures, `dmabuf`, `AHardwareBuffer`).
+
 ### Web & frontend (pair with `kolbe-web`)
 - Budget: `LCP <= 2.0 s`, `CLS <= 0.05`, `INP <= 100 ms`, `< 150 KB` compressed JS on marketing/content routes; on ultra-fast catalog/landing shells, target `<= 80 KB` decoded HTML (`< 20 KB` gzip/brotli on the wire).
 - Architecture (McMaster-Carr-fast pattern): serve one edge-cacheable app shell across category depths with short, bare, query-free canonical item URLs; hydrate facets/tables from compact data endpoints; apply `RFC 9111` HTTP caching with `RFC 8246` `immutable` hashed assets and `RFC 5861` `stale-while-revalidate`.
@@ -47,6 +51,7 @@ Make systems measurably faster without sacrificing correctness, readability, or 
 ## Anti-patterns to reject
 
 - Benchmarking on 10-element toy inputs that hide O(N^2) blowups or cache misses.
+- Confusing lazy/short-circuiting benchmarks with full-forcing workloads: test both, run fresh processes under `/usr/bin/time` or equivalent, report wall time **and** peak RSS (plus deterministic op/step counts where available), and include realistic natural workloads alongside synthetic microbenchmarks.
 - Timing commands redirected to `/dev/null`: some CLI tools detect `/dev/null` and short-circuit early. Capture stdout or pipe through a real sink (such as `wc -c`) after proving byte-exact parity.
 - Comparing a cold baseline against a warm candidate (always interleave A/B runs after warmup, which `bench_gate.py` enforces).
 - Micro-optimizing a path that accounts for <2% of total wall time while ignoring a 400 ms blocking query.

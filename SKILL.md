@@ -1,11 +1,11 @@
 ---
 name: kolbe
-description: "Software, web design, full-stack systems, AI/ML engineering, ultrafast performance, reliability, resilience, and security engineering skill suite backed by deterministic verification checkers. Floor: DeepSeek-V4.1-Flash-1214 through frontier models."
+description: "Software, fully native desktop/mobile apps, web design, full-stack systems, AI/ML engineering, ultrafast performance, reliability, resilience, and security engineering skill suite backed by deterministic verification checkers. Floor: DeepSeek-V4.1-Flash-1214 through frontier models."
 ---
 
 # Kolbe
 
-Named after **St. Maximilian Kolbe**, patron of journalists, radio engineers, and disciplined technical communication. Kolbe is the open-source software, web design, AI/ML, ultrafast performance, reliability, and security engineering skill pack in the [Students of Local](https://github.com/Students-of-Local) saint suite.
+Named after **St. Maximilian Kolbe**, patron of journalists, radio engineers, and disciplined technical communication. Kolbe is the open-source software, native desktop/mobile, web design, AI/ML, ultrafast performance, reliability, and security engineering skill pack in the [Students of Local](https://github.com/Students-of-Local) saint suite.
 
 **Model floor:** Designed for `DeepSeek-V4.1-Flash-1214` and up (through Gemini 4 Neon and GPT-6.3 Astra). Zero `<=3B` or LFM crutches; toaster-class `<=3B` workflows live in [project-90-public](https://github.com/Students-of-Local/project-90-public).
 
@@ -15,6 +15,7 @@ Open only the matching sub-skill and run its deterministic checker before claimi
 
 | Task | Open | Deterministic gate |
 | --- | --- | --- |
+| Fully native desktop or mobile app (macOS, Windows, Linux, iOS, Android; Rune, GPUI, SwiftUI, WinUI 3, GTK4, Compose; zero Electron/WebView wrappers) | [kolbe-native](skills/kolbe-native/SKILL.md) | `python3 skills/kolbe-native/scripts/native_audit.py <path>` |
 | Web page, site, landing page, responsive UI/UX, design tokens, SEO, Core Web Vitals, Agent-Native Web, full-stack web app | [kolbe-web](skills/kolbe-web/SKILL.md) | `python3 skills/kolbe-web/scripts/check_design.py --html site/`, `--web-lint site/ --fidelity`, `python3 skills/kolbe-web/scripts/check_lighthouse.py` |
 | Software architecture, APIs, deep modules, refactors, full-stack services, testing, code review | [kolbe-systems](skills/kolbe-systems/SKILL.md) | `python3 skills/kolbe-systems/scripts/arch_check.py <path>` |
 | Ultrafast performance, latency/throughput, profiling, memory/cache locality, SQL query plans, microbenchmarks | [kolbe-perf](skills/kolbe-perf/SKILL.md) | `python3 skills/kolbe-perf/scripts/bench_gate.py --baseline <cmd> --candidate <cmd>` |
@@ -28,7 +29,7 @@ Each saint pack owns one clean domain so no pack bloats with unrelated rules:
 
 | Saint | Repo | Owns |
 | --- | --- | --- |
-| **kolbe** (this pack) | `Students-of-Local/kolbe` | Software engineering, web design & UI/UX, full-stack apps, AI/ML & agents, ultrafast performance, reliability/resilience, security engineering |
+| **kolbe** (this pack) | `Students-of-Local/kolbe` | Software engineering, fully native desktop/mobile apps, web design & UI/UX, full-stack apps, AI/ML & agents, ultrafast performance, reliability/resilience, security engineering |
 | **hildegard** | `Students-of-Local/hildegard` | Pure creative works: posters, print & graphic design, brand marks/logos, illustration, film, documentaries (Plutarch), animation/motion/Baku, photo/video editing, music, SFX, voice, generative art, artistic 3D, creative writing |
 | **dunstan** | `Students-of-Local/dunstan` | Physical engineering: computers & hardware (RTL, FPGA, embedded board design), PCBs & Backplane, CAD/FreeCAD/OpenSCAD, 3D printing, DFM, BOMs, enclosures, architecture, physical fabrication |
 | **aquinas** | `Students-of-Local/aquinas` | Academic research, literature reviews, citations, courses, exams, flashcards, Socratic study |
@@ -37,27 +38,27 @@ Each saint pack owns one clean domain so no pack bloats with unrelated rules:
 
 ### Cross-saint handoffs (use only when work spans two domains)
 
-1. **`kolbe` <-> `hildegard` (creative web showcases, interactive visuals, game engineering + art):**
-   - `kolbe` owns HTML/CSS/JS/TS architecture, responsive grid, `:root` token contract, Core Web Vitals, SEO/Agent-Native Web, accessibility, game loop/state/perf/security.
-   - `hildegard` owns visual art direction, custom illustration, posters, SVG brand marks/logos, photography, video/film/motion renders, music, SFX, and Baku 3D lookdev.
-   - Handoff artifact: shared `:root` design tokens (`--bg`, `--surface`, `--ink`, `--muted`, `--accent`, `--font-head`, `--font-body`) plus exact asset dimensions, aspect ratios, and color scheme.
-2. **`kolbe` <-> `dunstan` (hardware + firmware, drivers, telemetry, companion web/CLI apps):**
+1. **`kolbe` <-> `hildegard` (creative web showcases, native creative apps, interactive visuals, game engineering + art):**
+   - `kolbe` owns native app or HTML/CSS/JS/TS architecture, responsive grid, token contract, Core Web Vitals, SEO/Agent-Native Web, accessibility, game loop/state/perf/security.
+   - `hildegard` owns visual art direction, custom illustration, posters, app icons and SVG brand marks/logos, photography, video/film/motion renders, music, SFX, and Baku 3D lookdev.
+   - Handoff artifact: shared design tokens (`--bg`, `--surface`, `--ink`, `--muted`, `--accent`, `--font-head`, `--font-body`) plus exact asset dimensions, aspect ratios, and color scheme.
+2. **`kolbe` <-> `dunstan` (hardware + firmware, drivers, telemetry, companion native/CLI apps):**
    - `dunstan` owns schematics, KiCad PCB layout, pinouts, electrical margins, `.fab.json`, RTL timing/synthesis, mechanical CAD, enclosures, and DFM.
-   - `kolbe` owns firmware architecture, host drivers, wire protocols, companion CLI/web dashboards, performance profiling, resilience, and security hardening.
+   - `kolbe` owns firmware architecture, host drivers, wire protocols, fully native desktop/mobile companion apps and CLI tools (`kolbe-native`), performance profiling, resilience, and security hardening.
    - Handoff artifact: pinned pinout/register map JSON or header, protocol framing spec, power/timing budget, and target hardware verification checklist.
 3. **`kolbe` <-> `albertus` (scientific software & ML research):**
-   - `albertus` owns domain equations, physical/chemical/biological invariants, and scientific truth checks.
-   - `kolbe` owns software packaging, numerical performance kernels, reproducible eval harnesses, and security/reliability hardening.
+   - `albertus` owns domain equations, physical/chemical/biological invariants, formal proof separation, and scientific truth checks.
+   - `kolbe` owns software packaging, native/web interfaces, numerical performance kernels, reproducible eval harnesses, and security/reliability hardening.
 
 ## 3. Core engineering invariants (every lane)
 
-1. **Red-first proof over claims.** Never declare a bug fixed or feature done from compilation or exit code 0 alone. Write a failing test or benchmark first, run it to watch it fail, make the change, and run the verifier again. Quote the exact command and measured output.
-2. **Parse, do not validate; single source of truth.** Model domain invariants in types and schemas at the system boundary so illegal states are unrepresentable. Keep pure decision logic in a functional core and I/O in a thin imperative shell.
-3. **Deep modules behind narrow seams.** Prefer fewer, deeper modules with clean interfaces over shallow wrapper layers. Delete dead code and fake seams instead of layering around them.
-4. **Ultrafast by measurement.** Never guess a bottleneck. Measure latency, throughput, allocations, or query plans before and after with paired runs (`skills/kolbe-perf/scripts/bench_gate.py`). Reject any change that regresses p95 or correctness.
-5. **Fail closed and bound every resource.** Every network call, DB query, file read, queue, and retry loop must have an explicit timeout, size cap, and deterministic failure mode.
-6. **Zero-regression skill discipline.** Every skill, prompt, or agent workflow change must beat or tie the bare baseline on paired held-out tasks (`skills/kolbe-ai-ml/scripts/eval_gate.py`). Prune instructions that add token drag without measured lift.
-7. **Privacy and secret hygiene.** Never commit credentials, private tokens, personal home paths, or private infrastructure details into code, tests, logs, or docs.
+1. **Iron Law of Fresh Verification Proof.** Never declare a bug fixed, UI good, or feature done from compilation, exit code 0, or a prior run alone. Write a failing test at the public seam or run the live verifier fresh in this turn, inspect full output (and rendered screenshots for UI), and quote the exact command and measured result.
+2. **Fully native desktop and mobile apps, no equivocation.** New desktop and mobile apps are built fully native using OS-native toolkits (SwiftUI/AppKit, WinUI 3, GTK4/Libadwaita, Qt 6, Kotlin/Compose) or GPU-native Rust (`anomalyco/rune`, GPUI). Never start greenfield apps in Electron, Tauri, NW.js, or WebView wrappers (`kolbe-native`).
+3. **References first and ruthless chrome reduction (UI/UX).** Never design a UI from cold defaults. Pull 2 to 3 real references first, match their low chrome density ("ship less, ship better"), polish Settings/dialogs to the hero bar, use real human domain names, and use `<canvas>`/WebGL2 semantic zoom past ~100 dynamic nodes (`kolbe-web/references/ui-craft-and-references.md`).
+4. **Frontier grilling for ambiguity, direct action for clarity.** On ambiguous or one-way-door work, ask one clean frontier round with `Recommended` defaults (never ask facts you can inspect yourself; `kolbe-systems/references/engineering-grilling.md`). On clear small work, execute directly.
+5. **Parse, do not validate; deep modules behind narrow seams.** Model domain invariants in boundary types so illegal states are unrepresentable; keep pure logic in a GPU/I/O-free functional core and I/O in a thin shell; delete fake seams and one-caller wrappers; never hide release-critical checks behind `debug_assert!`.
+6. **Ultrafast by measurement & bounded resources.** Measure latency, throughput, and peak RSS on fresh processes with paired runs (`kolbe-perf/scripts/bench_gate.py`), bound every timeout/queue/retry/page size, and fail closed on untrusted inputs.
+7. **Zero-regression skill discipline & privacy hygiene.** Every skill change must beat or tie the bare baseline on paired held-out tasks (`kolbe-ai-ml/scripts/eval_gate.py`). Never commit secrets, personal paths, or private infrastructure details.
 
 ## 4. Default tooling stack (LSS, LSB, LSC)
 

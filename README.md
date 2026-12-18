@@ -32,6 +32,7 @@ Kolbe pairs cleanly with the open-source Students of Local tooling stack (with a
 | Skill | Focus | Deterministic Checker |
 | --- | --- | --- |
 | [`kolbe`](skills/kolbe/SKILL.md) (mirrored at [`SKILL.md`](SKILL.md)) | Master router, saint domain boundaries, cross-hop protocol, and zero-regression invariants | Full suite via `python3 -m unittest discover tests` |
+| [`kolbe-native`](skills/kolbe-native/SKILL.md) | Fully native desktop & mobile apps (Rune, GPUI, SwiftUI, WinUI 3, GTK4, Compose), zero Electron/WebView wrappers, native accessibility, frame pacing | `skills/kolbe-native/scripts/native_audit.py` |
 | [`kolbe-web`](skills/kolbe-web/SKILL.md) | Responsive web design & UI/UX, `:root` design tokens, 8 Apache-2.0 templates, Inkfield full-stack booking example, SEO, Agent-Native Web, Core Web Vitals | `check_design.py` (`--html`, `--web-lint --fidelity`, `--sakuga`), `check_lighthouse.py`, `review_web.js` |
 | [`kolbe-systems`](skills/kolbe-systems/SKILL.md) | Full-stack & backend architecture, deep modules, parse-don't-validate, functional core / imperative shell, red-first tests | `skills/kolbe-systems/scripts/arch_check.py` |
 | [`kolbe-perf`](skills/kolbe-perf/SKILL.md) | Ultrafast latency/throughput engineering, profiling, SQL query plans, memory/cache locality, zero-copy I/O | `skills/kolbe-perf/scripts/bench_gate.py` (interleaved paired A/B benchmark gate) |
