@@ -309,6 +309,18 @@ class KolbeSuiteTests(unittest.TestCase):
             self.assertEqual(check([saving]).returncode, 0)
             rejected([dict(saving, candidate_score=1, candidate_tokens=130)],
                      "exceeds budget", "--max-token-overhead-pct", "10")
+            mixed = dict(loss, baseline_score=10**23 - 1, candidate_score=1e23)
+            self.assertEqual(evaluate([mixed])["losses"], 1)
+            for bad_id in ("\0", "line\nbreak", "a\x1bb"):
+                bad = dict(win, id=bad_id)
+                with self.assertRaises(ValueError):
+                    evaluate([bad])
+                self.assertEqual(check([bad]).returncode, 2)
+            huge = dict(win, baseline_tokens=1, candidate_tokens=10**307)
+            self.assertEqual(check([huge]).returncode, 2)
+            for flag in ("--max-case-drop", "--min-lift", "--max-token-overhead-pct"):
+                for malformed in ("0._5", "0__0"):
+                    self.assertEqual(check([saving], flag, malformed).returncode, 2)
             for flag in ("--max-case-drop", "--min-lift"):
                 self.assertEqual(check([saving], flag, "1e-400").returncode, 2)
             for rows in ([dict(win, critical=float("nan"))], [dict(win, id="\ud800")],

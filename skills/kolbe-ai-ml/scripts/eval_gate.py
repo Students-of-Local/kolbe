@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
+import re
 import statistics
 import sys
 from decimal import Decimal, InvalidOperation
@@ -48,6 +50,12 @@ def number(value: object, label: str) -> Fraction:
     if not decimal.is_finite() or not -300 <= decimal.adjusted() <= 300:
         raise ValueError(f"{label} must be finite with decimal exponent in [-300, 300]")
     return Fraction(decimal)
+
+
+def threshold(text: str) -> Decimal:
+    if not re.fullmatch(r"[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)(?:[eE][+-]?[0-9]+)?", text):
+        raise argparse.ArgumentTypeError("expected a decimal threshold")
+    return Decimal(text)
 
 
 def reject_constant(value: str):
@@ -87,12 +95,16 @@ def evaluate(
         if not isinstance(row, dict):
             raise ValueError(f"case {idx + 1} must be an object")
         cid = row.get("id")
-        if not isinstance(cid, str) or not cid.strip() or cid.strip() in seen:
+        if not isinstance(cid, str) or not cid.isprintable() or not cid.strip() or cid.strip() in seen:
             raise ValueError(f"case {idx + 1} requires a unique nonblank string id")
-        cid.encode("utf-8")
         seen.add(cid.strip())
         bs = number(row.get("baseline_score"), "baseline_score")
         cs = number(row.get("candidate_score"), "candidate_score")
+        # Decimal spellings preserve thresholds like 0.7 - 0.6. For mixed
+        # Python numeric types, preserve native ordering if conversion changes it.
+        before, after = row["baseline_score"], row["candidate_score"]
+        if (cs < bs, cs > bs) != (after < before, after > before):
+            bs, cs = Fraction(before), Fraction(after)
         d = cs - bs
         total_lift += d
         b_scores.append(float(bs))
@@ -130,6 +142,9 @@ def evaluate(
     ci_lo, ci_hi = bootstrap_mean_ci(diffs)
     token_overhead_pct = ((c_toks - b_toks) / b_toks * 100.0) if (tok_pairs and b_toks > 0) else None
 
+    if token_overhead_pct is not None and not math.isfinite(token_overhead_pct):
+        raise ValueError("token overhead cannot be represented as a finite percentage")
+
     reasons: list[str] = []
     if wins == 0 and not (ties == len(cases) and c_toks < b_toks):
         reasons.append("no score gain or equal-score token saving")
@@ -165,10 +180,10 @@ def evaluate(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Paired zero-regression eval gate (kolbe-ai-ml).")
     parser.add_argument("--results", required=True, type=Path, help="JSON file containing list of paired cases or {cases: [...]}")
-    parser.add_argument("--min-lift", type=Decimal, default=0.0, help="Minimum required mean score lift")
+    parser.add_argument("--min-lift", type=threshold, default=0.0, help="Minimum required mean score lift")
     parser.add_argument("--veto-regression", action="store_true", help="Compatibility flag, every regression is vetoed")
-    parser.add_argument("--max-case-drop", type=Decimal, default=0.0, help="Must be zero")
-    parser.add_argument("--max-token-overhead-pct", type=Decimal, default=None, help="Max allowed token overhead percentage")
+    parser.add_argument("--max-case-drop", type=threshold, default=0.0, help="Must be zero")
+    parser.add_argument("--max-token-overhead-pct", type=threshold, default=None, help="Max allowed token overhead percentage")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     try:
         args = parser.parse_args(argv)
@@ -185,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, InvalidOperation, OverflowError, RecursionError) as exc:
         parser.error(str(exc))
     if args.json:
-        print(json.dumps(report, indent=2))
+        print(json.dumps(report, indent=2, allow_nan=False))
     else:
         print(
             f"{report['verdict']} eval_gate: n={report['cases']} baseline={report['baseline_mean']:.4f} "
