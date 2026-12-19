@@ -105,13 +105,19 @@ def samples(values, label: str) -> list[float]:
 
 def percentage(text: str) -> float:
     try:
-        value = Decimal(text)
-        limit = float(value)
+        limit = float(text)
+        if limit == 0 and Decimal(text) != 0:
+            raise ValueError
     except (InvalidOperation, OverflowError, ValueError):
-        raise argparse.ArgumentTypeError("invalid percentage") from None
-    if not math.isfinite(limit) or value < 0 or (value and not limit):
-        raise argparse.ArgumentTypeError("need a finite, representable nonnegative percentage")
+        raise argparse.ArgumentTypeError("invalid or unrepresentable percentage") from None
     return limit
+
+
+def recording_object(pairs):
+    record = dict(pairs)
+    if len(record) != len(pairs):
+        raise ValueError("duplicate key in timing recording")
+    return record
 
 
 def check_limits(regression: float, speedup: float) -> None:
@@ -223,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.check_parity:
                 parser.error("recorded timings cannot prove stdout parity")
             try:
-                data = json.loads(args.input.read_text(encoding="utf-8"))
+                data = json.loads(args.input.read_text(encoding="utf-8"), object_pairs_hook=recording_object)
             except RecursionError:
                 parser.error("recording nested too deeply")
             if not isinstance(data, dict):

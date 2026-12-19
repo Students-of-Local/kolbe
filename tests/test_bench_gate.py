@@ -40,6 +40,12 @@ class Measurements(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "times.json"
             self.invalid_cli("--input", str(path))
+            for key in ("baseline_ms", "candidate_ms"):
+                for a, b in (("false", "100"), ("100", "false")):
+                    other = "candidate_ms" if key == "baseline_ms" else "baseline_ms"
+                    path.write_text(f'{{"{key}":[{a}],"{key}":[{b}],"{other}":[100]}}')
+                    with self.subTest(duplicate=key, first=a):
+                        self.invalid_cli("--input", str(path))
             for record in (None, {}, {"baseline_ms": [1]}, {"baseline_ms": "1", "candidate_ms": [1]},
                            {"baseline_ms": [1], "candidate_ms": [True]},
                            {"baseline_ms": [1], "candidate_ms": ["NaN"]}):
@@ -68,6 +74,7 @@ class Measurements(unittest.TestCase):
     def test_invalid_options_do_not_launch_commands(self):
         for option in ("--max-regression-pct nan", "--min-speedup-pct inf", "--runs 0",
                        "--max-regression-pct=-1e-400", "--min-speedup-pct=1e-400",
+                       "--max-regression-pct=2__0", "--min-speedup-pct=2__0",
                        "--warmup -1", "--timeout 0", "--timeout nan", "--parity-sort",
                        "--max-regression-pct -1", "--min-speedup-pct -1"):
             with self.subTest(option=option):
