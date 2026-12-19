@@ -132,16 +132,15 @@ for size in 390,844 820,1180 1440,900; do for scheme in light dark; do
 done; done
 ```
 
-Repeat for every page. Then go down the checks below one by one against the screens and the files, as an audit: each
-row is a thing to look for, and `fail` rows come first. Write what you find and what you changed in `rounds.md`. The
-checks:
+Audit each page and width with `scripts/review_web.js` (`phone` at 390). Check every row against screens and files,
+failures first. Log findings and fixes in `rounds.md`.
 
 | Check | What fails it |
 | --- | --- |
 | `loads`, `errors` | the page didn't settle, or a script threw |
 | `overflow` | something wider than the screen: sideways scrolling on a phone |
 | `contrast` | text below WCAG AA against what's behind it |
-| `alt`, `images` | an image with no `alt`; a broken image |
+| `alt`, `images` | missing `alt`, broken image, or a new reader can't name the parts and action in a diagram's final crop |
 | `names`, `labels` | a button or link with no name; a field with no label |
 | `targets` | tap targets under 44 × 44 px on a phone (warn) |
 | `text-size`, `measure` | body text under 16 px; lines over about 80 characters (warn) |
