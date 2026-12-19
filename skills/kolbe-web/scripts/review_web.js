@@ -119,14 +119,16 @@
     const slash = color.lastIndexOf('/');
     return slash < 0 ? parse(color)?.[3] !== 0 : Number.parseFloat(color.slice(slash + 1)) > 0;
   };
+  const definitions = 'defs, symbol, clipPath, mask, marker, pattern';
+  const hasPaint = (s) =>
+    painted(s.fill, s.fillOpacity) || (Number.parseFloat(s.strokeWidth) > 0 && painted(s.stroke, s.strokeOpacity));
   const paintedLabel = (el, s) =>
     (el instanceof SVGTextContentElement || (el instanceof SVGAElement && el.closest('text'))) &&
-    !el.closest('defs, symbol, clipPath, mask, marker, pattern') &&
-    (painted(s.fill, s.fillOpacity) || (Number.parseFloat(s.strokeWidth) > 0 && painted(s.stroke, s.strokeOpacity)));
+    !el.closest(definitions) && hasPaint(s);
 
   const glyphs = new Map();
-  const svgHeight = (el, size) => {
-    const { a, b, c, d } = el.getScreenCTM() || new DOMMatrix();
+  const svgHeight = (el, size, matrix = el.getScreenCTM()) => {
+    const { a, b, c, d } = matrix || new DOMMatrix();
     const base = Math.hypot(c, d), run = el.closest('text') || el;
     if (a * a + b * b === c * c + d * d && a * c + b * d === 0) return size * base;
     if (!glyphs.has(run)) {
@@ -134,6 +136,7 @@
       for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
         if (n.parentElement.checkVisibility?.() === false) continue;
         const preserve = ['preserve', 'break-spaces'].includes(getComputedStyle(n.parentElement).whiteSpaceCollapse);
+        // A null slot consumes a space's rotation and suppresses further collapsed spaces across spans.
         for (const ch of n.data.split(''))
           if (/[^ \t\r\n]/.test(ch)) owners.push(n.parentElement);
           else if (preserve || owners.at(-1)) owners.push(null);
@@ -190,6 +193,32 @@
       const chars = el.getBoundingClientRect().width / (size * 0.5);
       if (chars > 90) longLines.push(found(el, { chars: Math.round(chars) }));
     }
+  }
+
+  // The use shadow tree is closed. Only resolve local, direct, plain text, never external or nested references.
+  if (viewport === 'phone') for (const use of document.querySelectorAll('use')) {
+    if (!(use instanceof SVGUseElement) || use.closest(definitions) || !visible(use)) continue;
+    const ref = use.href.animVal;
+    const label = ref.startsWith('#') && document.getElementById(ref.slice(1));
+    if (!(label instanceof SVGTextElement) || label.childElementCount || !label.textContent.trim()) continue;
+    const source = getComputedStyle(label), host = getComputedStyle(use), parent = getComputedStyle(label.parentElement);
+    if (source.display === 'none' || Number(source.opacity) === 0) continue;
+    // Each instance inherits from its use element. Direct declarations on the label take precedence.
+    const style = (name) => {
+      const specified = label.style.getPropertyValue(name) || label.getAttribute(name);
+      if (specified === 'inherit' || specified === 'unset') return host[name];
+      return specified || source[name] !== parent[name] ? source[name] : host[name];
+    };
+    if (style('visibility') !== 'visible' || !hasPaint({
+      fill: style('fill'), fillOpacity: style('fill-opacity'), stroke: style('stroke'),
+      strokeOpacity: style('stroke-opacity'), strokeWidth: style('stroke-width')
+    })) continue;
+    const screen = use.getScreenCTM();
+    if (!screen) continue;
+    const matrix = DOMMatrix.fromMatrix(screen);
+    if (source.transform !== 'none') matrix.multiplySelf(new DOMMatrix(source.transform));
+    const px = svgHeight(label, Number.parseFloat(style('font-size')), matrix);
+    if (px < 12) small.push(found(use, { px }));
   }
 
   // ── Layout ──────────────────────────────────────────────────────────────────────────────────────────────────
