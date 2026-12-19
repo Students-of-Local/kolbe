@@ -92,15 +92,39 @@
     return under;
   };
 
-  // Every element that holds visible text of its own.
   const painted = (color, opacity) => {
     if (color === 'none' || Number(opacity) === 0) return false;
-    // A paint server may be visible even when its fallback color is transparent.
+    const ref = /^url\("#([^"]*)"\)\s*(.*)$/.exec(color);
+    if (ref) {
+      let server = document.getElementById(ref[1]);
+      if (!(server instanceof SVGGradientElement))
+        return server instanceof SVGPatternElement || painted(ref[2] || 'none', 1);
+      // A valid gradient uses its own stops or inherits them, never the fallback.
+      const visited = new Set();
+      while (server instanceof SVGGradientElement && !visited.has(server)) {
+        visited.add(server);
+        const stops = server.querySelectorAll(':scope > stop');
+        if (stops.length) return [...stops].some((stop) => {
+          const s = getComputedStyle(stop);
+          return painted(s.stopColor, s.stopOpacity);
+        });
+        const href = server.href.baseVal;
+        if (!href.startsWith('#')) return Boolean(href);
+        server = document.getElementById(href.slice(1));
+      }
+      return false;
+    }
     if (color.startsWith('url(')) return true;
     // Modern computed colors retain their color space and use slash alpha.
     const slash = color.lastIndexOf('/');
     return slash < 0 ? parse(color)?.[3] !== 0 : Number.parseFloat(color.slice(slash + 1)) > 0;
   };
+  const paintedLabel = (el, s) =>
+    (el instanceof SVGTextContentElement || (el instanceof SVGAElement && el.closest('text'))) &&
+    !el.closest('defs, symbol, clipPath, mask, marker, pattern') &&
+    (painted(s.fill, s.fillOpacity) || (Number.parseFloat(s.strokeWidth) > 0 && painted(s.stroke, s.strokeOpacity)));
+
+  // Every element that holds visible text of its own.
   const texts = [];
   const walker = document.createTreeWalker(document.body || doc, NodeFilter.SHOW_TEXT);
   const seen = new Set();
@@ -109,15 +133,7 @@
     const el = n.parentElement;
     if (!el || seen.has(el) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TITLE)$/.test(el.tagName)) continue;
     seen.add(el);
-    if (!visible(el)) continue;
-    if (el instanceof SVGElement) {
-      if (!(el instanceof SVGTextContentElement || (el instanceof SVGAElement && el.closest('text')))) continue;
-      if (el.closest('defs, symbol, clipPath, mask, marker, pattern')) continue;
-      const s = getComputedStyle(el);
-      if (!painted(s.fill, s.fillOpacity) &&
-          !(Number.parseFloat(s.strokeWidth) > 0 && painted(s.stroke, s.strokeOpacity))) continue;
-    }
-    texts.push(el);
+    if (visible(el)) texts.push(el);
   }
 
   const contrast = [];
@@ -134,7 +150,7 @@
       .trim()
       .replace(/^["']|["']$/g, '');
     families.set(family, (families.get(family) || 0) + 1);
-    if (viewport === 'phone') {
+    if (viewport === 'phone' && (!(el instanceof SVGElement) || paintedLabel(el, s))) {
       // The local font-height vector (0, 1) maps to (c, d) in screen CSS pixels.
       const matrix = el instanceof SVGElement && el.getScreenCTM();
       const px = matrix ? size * Math.hypot(matrix.c, matrix.d) : size;
