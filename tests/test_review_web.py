@@ -51,12 +51,27 @@ class ReviewWebTests(unittest.TestCase):
         phone, desktop = self.review("""<svg width="360" height="190">
           <text font-size="10" transform="scale(.5 2)">A   <tspan rotate="90">B</tspan></text>
           <g font-size="10" transform="scale(.5 2)">
-            <text y="35" rotate="0 0 90 0 0">A   <tspan id="short">B</tspan></text>
-            <text y="60" rotate="0 0 90 0 0" xml:space="preserve">A   <tspan>B</tspan></text>
+            <text y="35" rotate="0 0 90 0 0">A <!--split-->  <tspan id="short">B</tspan></text>
+            <text y="60" rotate="0 0 90 0 0" xml:space="preserve">A <!--split-->  <tspan>B</tspan></text>
           </g>
         </svg>""")
         self.assertEqual([(f["what"], f["px"]) for f in phone["small"]], [("tspan", 5), ("tspan#short", 5)])
         self.assertEqual(desktop["smallCount"], 0)
+
+    def test_reused_text_whitespace_in_both_orders(self):
+        uses = ['<use href="#label" id="short" y="20"/>',
+                '<use href="#label" style="white-space:pre" y="40"/>']
+        for order in (uses, uses[::-1]):
+            phone, desktop = self.review("""<svg width="360" height="220">
+              <defs display="none">
+                <text id="label" style="white-space:inherit" rotate="0 0 90 0 0">A   B</text>
+                <text id="plain" rotate="0 0 90 0 0">A   B</text>
+              </defs>
+              <g transform="scale(.5 2)" font-size="10">
+                <use href="#plain" id="default" y="60" style="white-space:pre"/>
+              """ + "".join(order) + "</g></svg>")
+            self.assertEqual([(f["what"], f["px"]) for f in phone["small"]], [("use#default", 5), ("use#short", 5)])
+            self.assertEqual(desktop["smallCount"], 0)
 
     def test_direct_svg_text_instances(self):
         phone, desktop = self.review("""<svg width="360" height="320">

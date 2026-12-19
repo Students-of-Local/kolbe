@@ -127,16 +127,18 @@
     (el instanceof SVGTextContentElement || (el instanceof SVGAElement && el.closest('text'))) &&
     !el.closest(definitions) && hasPaint((name) => s[name]);
 
-  const glyphs = new Map();
-  const svgHeight = (el, size, matrix = el.getScreenCTM(), rotations) => {
+  const glyphsBySpace = new Map();
+  const svgHeight = (el, size, matrix = el.getScreenCTM(), space) => {
     const { a, b, c, d } = matrix || new DOMMatrix();
     const base = Math.hypot(c, d), run = el.closest('text') || el;
     if (a * a + b * b === c * c + d * d && a * c + b * d === 0) return size * base;
+    if (!glyphsBySpace.has(space)) glyphsBySpace.set(space, new Map());
+    const glyphs = glyphsBySpace.get(space), rotations = space && el.rotate.animVal;
     if (!glyphs.has(run)) {
       const owners = [], nodes = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
       for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
         if (!rotations && n.parentElement.checkVisibility?.() === false) continue;
-        const preserve = ['preserve', 'break-spaces'].includes(getComputedStyle(n.parentElement).whiteSpaceCollapse);
+        const preserve = ['preserve', 'break-spaces'].includes(space || getComputedStyle(n.parentElement).whiteSpaceCollapse);
         // A null slot consumes a space's rotation and suppresses further collapsed spaces across spans.
         for (const ch of n.data.split(''))
           if (/[^ \t\r\n]/.test(ch)) owners.push(n.parentElement);
@@ -219,8 +221,11 @@
     if (source.rotate !== 'none') matrix.rotateSelf(Number.parseFloat(source.rotate));
     if (source.scale !== 'none') matrix.scaleSelf(...source.scale.split(' ').map(Number));
     if (source.transform !== 'none') matrix.multiplySelf(new DOMMatrix(source.transform));
-    const rotations = label.getNumberOfChars() ? null : label.rotate.animVal;
-    const px = svgHeight(label, Number.parseFloat(style('font-size')), matrix, rotations);
+    // SVG text defaults to nowrap in Chromium. Only explicit inheritance takes the host's whitespace mode.
+    const inherit = ['inherit', 'unset'].includes(label.style.whiteSpaceCollapse);
+    const space = inherit ? host.whiteSpaceCollapse : source.whiteSpaceCollapse;
+    const sameLayout = space === source.whiteSpaceCollapse && label.getNumberOfChars();
+    const px = svgHeight(label, Number.parseFloat(style('font-size')), matrix, sameLayout ? undefined : space);
     if (px < 12) small.push(found(use, { px }));
   }
 
