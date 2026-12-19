@@ -124,6 +124,28 @@
     !el.closest('defs, symbol, clipPath, mask, marker, pattern') &&
     (painted(s.fill, s.fillOpacity) || (Number.parseFloat(s.strokeWidth) > 0 && painted(s.stroke, s.strokeOpacity)));
 
+  const glyphs = new Map();
+  const svgHeight = (el, size) => {
+    const { a, b, c, d } = el.getScreenCTM() || new DOMMatrix();
+    const base = Math.hypot(c, d), run = el.closest('text') || el;
+    if (a * a + b * b === c * c + d * d && a * c + b * d === 0) return size * base;
+    if (!glyphs.has(run)) {
+      const owners = [], nodes = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
+      for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
+        if (n.parentElement.checkVisibility?.() === false) continue;
+        const preserve = ['preserve', 'break-spaces'].includes(getComputedStyle(n.parentElement).whiteSpaceCollapse);
+        for (const ch of n.data.split(''))
+          if (/[^ \t\r\n]/.test(ch)) owners.push(n.parentElement);
+          else if (preserve || owners.at(-1)) owners.push(null);
+      }
+      glyphs.set(run, Map.groupBy(owners.slice(0, run.getNumberOfChars()).keys(), i => owners[i]));
+    }
+    const indexes = glyphs.get(run).get(el) || [];
+    return size * indexes.reduce((min, i) => {
+      const angle = run.getRotationOfChar(i) * Math.PI / 180, x = -Math.sin(angle), y = Math.cos(angle);
+      return Math.min(min, Math.hypot(a * x + c * y, b * x + d * y));
+    }, indexes.length ? Infinity : base);
+  };
   // Every element that holds visible text of its own.
   const texts = [];
   const walker = document.createTreeWalker(document.body || doc, NodeFilter.SHOW_TEXT);
@@ -151,9 +173,7 @@
       .replace(/^["']|["']$/g, '');
     families.set(family, (families.get(family) || 0) + 1);
     if (viewport === 'phone' && (!(el instanceof SVGElement) || paintedLabel(el, s))) {
-      // The local font-height vector (0, 1) maps to (c, d) in screen CSS pixels.
-      const matrix = el instanceof SVGElement && el.getScreenCTM();
-      const px = matrix ? size * Math.hypot(matrix.c, matrix.d) : size;
+      const px = el instanceof SVGElement ? svgHeight(el, size) : size;
       if (px < 12) small.push(found(el, { px }));
     }
     const fg = parse(s.color);
