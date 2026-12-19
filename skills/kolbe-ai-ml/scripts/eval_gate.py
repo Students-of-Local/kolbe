@@ -138,9 +138,10 @@ def evaluate(
             c_toks += ct
             tok_pairs += 1
 
-    if tok_pairs or max_token_overhead_pct is not None:
-        if tok_pairs != len(cases) or b_toks == 0:
-            raise ValueError("token comparison requires all pairs and a positive baseline total")
+    if tok_pairs and tok_pairs != len(cases):
+        raise ValueError("token comparison requires all pairs")
+    if max_token_overhead_pct is not None and not b_toks:
+        raise ValueError("percentage budget requires a positive baseline token total")
 
     mean_b = statistics.fmean(b_scores)
     mean_c = statistics.fmean(c_scores)
