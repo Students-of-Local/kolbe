@@ -58,6 +58,13 @@ def threshold(text: str) -> Decimal:
     return Decimal(text)
 
 
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON field in evaluation input")
+    return result
+
+
 def reject_constant(value: str):
     raise ValueError(f"invalid JSON constant {value}")
 
@@ -188,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args = parser.parse_args(argv)
         raw = json.loads(args.results.read_text(encoding="utf-8"), parse_float=Decimal,
-                         parse_constant=reject_constant)
+                         parse_constant=reject_constant, object_pairs_hook=unique_fields)
         cases = raw.get("cases") if isinstance(raw, dict) else raw
         report = evaluate(
             cases,

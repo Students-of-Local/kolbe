@@ -268,6 +268,30 @@ class KolbeSuiteTests(unittest.TestCase):
             self.assertEqual(bad_res.returncode, 1)
             self.assertEqual(json.loads(bad_res.stdout)["verdict"], "REJECT")
 
+    def test_eval_gate_rejects_duplicate_json_fields_before_scoring(self):
+        checker = ROOT / "skills/kolbe-ai-ml/scripts/eval_gate.py"
+        win = '{"id":"screen","baseline_score":0.9,"candidate_score":1}'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "results.json"
+            for raw in (
+                '[{"id":"screen","baseline_score":0.9,"candidate_score":0.6,"candidate_score":1}]',
+                '{"cases":[],"cases":[' + win + ']}',
+                r'{"cases":[' + win + r'],"meta":[{"private":8675309,"priv\u0061te":1}]}',
+            ):
+                with self.subTest(raw=raw):
+                    path.write_text(raw, encoding="utf-8")
+                    result = run_py(checker, "--results", str(path), "--json")
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("duplicate JSON field", result.stderr)
+                    self.assertNotIn("private", result.stderr)
+                    self.assertNotIn("8675309", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(result.stdout, "")
+            path.write_text('{"cases":[' + win + ']}', encoding="utf-8")
+            result = run_py(checker, "--results", str(path), "--json")
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(json.loads(result.stdout)["verdict"], "PROMOTE")
+
     def test_eval_gate_protects_every_pair_by_default(self):
         checker = ROOT / "skills/kolbe-ai-ml/scripts/eval_gate.py"
         evaluate = runpy.run_path(str(checker))["evaluate"]
