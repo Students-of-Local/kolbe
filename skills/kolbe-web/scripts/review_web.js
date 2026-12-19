@@ -128,8 +128,8 @@
     const { a, b, c, d } = el.getScreenCTM() || new DOMMatrix();
     const base = size * Math.hypot(c, d);
     if (a * a + b * b === c * c + d * d && a * c + b * d === 0) return base;
-    // SVG indexes include descendant text. Only count this element's own non-space glyphs.
-    const run = el.closest('text, tspan, textPath'), owners = [];
+    // Whitespace collapses across spans. Index from the text root, but use each owner's screen transform.
+    const run = el.closest('text') || el, owners = [];
     const nodes = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
     for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
       if (n.parentElement.checkVisibility?.() === false) continue;

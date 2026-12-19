@@ -17,21 +17,23 @@ class ReviewWebTests(unittest.TestCase):
         phone, desktop = self.review("""<svg width="360" height="470">
           <g transform="scale(.5 2)" font-size="10">
             <text x="36" y="24" id="turn" rotate="90">Coast</text>
-            <text x="36" y="51" id="list" rotate="0 0 90">East</text>
+            <text x="36" y="51" id="list" rotate="0 90 0">East</text>
             <text x="36" y="77" rotate="-90"><tspan id="inherited">Hill</tspan></text>
             <text x="36" y="100" id="vertical" writing-mode="vertical-rl">Route</text>
             <text x="36" y="153" rotate="0 90">A<tspan id="child">B</tspan></text>
             <text x="36" y="178" rotate="90"><tspan rotate="0">Upright</tspan></text>
+            <text x="36" y="202">A<tspan id="spaced" rotate="0 90"> B</tspan></text>
+            <text x="210" y="202">A<tspan rotate="90 0"> C</tspan></text>
           </g>
           <text x="100" y="50" font-size="10" rotate="90" transform="scale(2 .5)">Wide</text>
           <text id="lean" font-size="16" rotate="45" transform="matrix(1 0 .6 .8 165 135)">Bank</text>
           <text id="css" font-size="18" rotate="90" style="transform:translate(190px,240px) scale(.5,1)">Tree</text>
         </svg>""")
-        self.assertEqual(phone["smallCount"], 7)
+        self.assertEqual(phone["smallCount"], 8)
         self.assertEqual([f["what"] for f in phone["small"]],
                          ["text#turn", "text#list", "tspan#inherited", "text#vertical",
-                          "tspan#child", "text#lean", "text#css"])
-        for finding, px in zip(phone["small"], [5, 5, 5, 5, 5, 16 * (0.4 ** .5), 9]):
+                          "tspan#child", "tspan#spaced", "text#lean", "text#css"])
+        for finding, px in zip(phone["small"], [5, 5, 5, 5, 5, 5, 16 * (0.4 ** .5), 9]):
             self.assertAlmostEqual(finding["px"], px, places=5)
         self.assertEqual(desktop["smallCount"], 0)
 
