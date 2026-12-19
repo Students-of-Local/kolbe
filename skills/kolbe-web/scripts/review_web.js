@@ -120,32 +120,35 @@
     return slash < 0 ? parse(color)?.[3] !== 0 : Number.parseFloat(color.slice(slash + 1)) > 0;
   };
   const definitions = 'defs, symbol, clipPath, mask, marker, pattern';
-  const hasPaint = (s) =>
-    painted(s.fill, s.fillOpacity) || (Number.parseFloat(s.strokeWidth) > 0 && painted(s.stroke, s.strokeOpacity));
+  const hasPaint = (style) =>
+    painted(style('fill'), style('fill-opacity')) ||
+    (Number.parseFloat(style('stroke-width')) > 0 && painted(style('stroke'), style('stroke-opacity')));
   const paintedLabel = (el, s) =>
     (el instanceof SVGTextContentElement || (el instanceof SVGAElement && el.closest('text'))) &&
-    !el.closest(definitions) && hasPaint(s);
+    !el.closest(definitions) && hasPaint((name) => s[name]);
 
   const glyphs = new Map();
-  const svgHeight = (el, size, matrix = el.getScreenCTM()) => {
+  const svgHeight = (el, size, matrix = el.getScreenCTM(), rotations) => {
     const { a, b, c, d } = matrix || new DOMMatrix();
     const base = Math.hypot(c, d), run = el.closest('text') || el;
     if (a * a + b * b === c * c + d * d && a * c + b * d === 0) return size * base;
     if (!glyphs.has(run)) {
       const owners = [], nodes = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
       for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
-        if (n.parentElement.checkVisibility?.() === false) continue;
+        if (!rotations && n.parentElement.checkVisibility?.() === false) continue;
         const preserve = ['preserve', 'break-spaces'].includes(getComputedStyle(n.parentElement).whiteSpaceCollapse);
         // A null slot consumes a space's rotation and suppresses further collapsed spaces across spans.
         for (const ch of n.data.split(''))
           if (/[^ \t\r\n]/.test(ch)) owners.push(n.parentElement);
           else if (preserve || owners.at(-1)) owners.push(null);
       }
-      glyphs.set(run, Map.groupBy(owners.slice(0, run.getNumberOfChars()).keys(), i => owners[i]));
+      const slots = rotations ? owners : owners.slice(0, run.getNumberOfChars());
+      glyphs.set(run, Map.groupBy(slots.keys(), i => owners[i]));
     }
     const indexes = glyphs.get(run).get(el) || [];
     return size * indexes.reduce((min, i) => {
-      const angle = run.getRotationOfChar(i) * Math.PI / 180, x = -Math.sin(angle), y = Math.cos(angle);
+      const degrees = rotations ? rotations[Math.min(i, rotations.length - 1)]?.value ?? 0 : run.getRotationOfChar(i);
+      const angle = degrees * Math.PI / 180, x = -Math.sin(angle), y = Math.cos(angle);
       return Math.min(min, Math.hypot(a * x + c * y, b * x + d * y));
     }, indexes.length ? Infinity : base);
   };
@@ -197,7 +200,9 @@
 
   // The use shadow tree is closed. Only resolve local, direct, plain text, never external or nested references.
   if (viewport === 'phone') for (const use of document.querySelectorAll('use')) {
-    if (!(use instanceof SVGUseElement) || use.closest(definitions) || !visible(use)) continue;
+    if (!(use instanceof SVGUseElement) || use.closest(definitions) || !use.checkVisibility({ opacityProperty: true })) continue;
+    const rect = use.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) continue;
     const ref = use.href.animVal;
     const label = ref.startsWith('#') && document.getElementById(ref.slice(1));
     if (!(label instanceof SVGTextElement) || label.childElementCount || !label.textContent.trim()) continue;
@@ -209,15 +214,13 @@
       if (specified === 'inherit' || specified === 'unset') return host[name];
       return specified || source[name] !== parent[name] ? source[name] : host[name];
     };
-    if (style('visibility') !== 'visible' || !hasPaint({
-      fill: style('fill'), fillOpacity: style('fill-opacity'), stroke: style('stroke'),
-      strokeOpacity: style('stroke-opacity'), strokeWidth: style('stroke-width')
-    })) continue;
-    const screen = use.getScreenCTM();
-    if (!screen) continue;
-    const matrix = DOMMatrix.fromMatrix(screen);
+    if (style('visibility') !== 'visible' || !hasPaint(style)) continue;
+    const matrix = DOMMatrix.fromMatrix(use.getScreenCTM());
+    if (source.rotate !== 'none') matrix.rotateSelf(Number.parseFloat(source.rotate));
+    if (source.scale !== 'none') matrix.scaleSelf(...source.scale.split(' ').map(Number));
     if (source.transform !== 'none') matrix.multiplySelf(new DOMMatrix(source.transform));
-    const px = svgHeight(label, Number.parseFloat(style('font-size')), matrix);
+    const rotations = label.getNumberOfChars() ? null : label.rotate.animVal;
+    const px = svgHeight(label, Number.parseFloat(style('font-size')), matrix, rotations);
     if (px < 12) small.push(found(use, { px }));
   }
 

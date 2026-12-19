@@ -66,6 +66,12 @@ class ReviewWebTests(unittest.TestCase):
             <text id="turned" transform="rotate(90)" font-size="18" y="0">Axis</text>
             <text id="blank" fill="none" font-size="8" y="30">Blank</text>
             <text id="unused" font-size="7" y="30">Hidden</text>
+            <text id="half" style="scale: .5" font-size="20">Local</text>
+            <text id="side" style="rotate: 90deg" font-size="18">Top</text>
+            <text id="ink" visibility="visible" font-size="9">Key</text>
+          </defs>
+          <defs display="none">
+            <text id="glyph" font-size="10" rotate="90">Axis</text>
           </defs>
           <use id="first" href="#label" transform="scale(.5)"/>
           <use id="second" href="#label" transform="translate(140 50) scale(.5)"/>
@@ -74,9 +80,17 @@ class ReviewWebTests(unittest.TestCase):
           <use id="axis" href="#turned" transform="translate(210 140) scale(.5 2)"/>
           <use href="#blank" fill="black"/><use href="#plain" font-size="9" fill="none"/>
           <use href="#label" transform="scale(.5)" opacity="0"/>
+          <use id="scale" href="#half" x="10" y="180"/>
+          <use id="rotate" href="#side" transform="translate(90 180) scale(.5 2)"/>
+          <use id="angle" href="#glyph" transform="translate(140 180) scale(.5 2)"/>
+          <use href="#glyph" transform="translate(140 270) scale(2 .5)"/>
+          <use id="shown" href="#ink" y="290" visibility="hidden"/>
+          <use href="#plain" font-size="9" y="310" visibility="hidden"/>
         </svg>""")
         self.assertEqual([(f["what"], f["px"]) for f in phone["small"]],
-                         [("use#first", 10), ("use#second", 10), ("use#third", 9), ("use#axis", 9)])
+                         [("use#first", 10), ("use#second", 10), ("use#third", 9), ("use#axis", 9),
+                          ("use#scale", 10), ("use#rotate", 9), ("use#angle", 5), ("use#shown", 9)])
+        self.assertEqual(phone["smallCount"], 8)
         first, second = (f["box"] for f in phone["small"][:2])
         self.assertEqual([b - a for a, b in zip(first, second)], [140, 50, 0, 0])
         self.assertEqual(desktop["smallCount"], 0)
