@@ -31,8 +31,8 @@ def quantiles(values, exact):
     def at(pct):
         if exact:
             i, part = divmod(n * pct, 100)
-            lo, hi = xs[i], xs[min(i + 1, n)]
-            return Fraction(lo * (100 - part) + hi * part, 100)
+            lo, hi = Fraction(xs[i]), Fraction(xs[min(i + 1, n)])
+            return lo + (hi - lo) * part / 100
         if pct == 50:
             return xs[n // 2] if n % 2 == 0 else (xs[n // 2] + xs[n // 2 + 1]) / 2
         k = n * (pct / 100)
@@ -110,11 +110,12 @@ def samples(values, label: str) -> list[float]:
         try:
             ms = value
             if isinstance(value, str):
-                try:
-                    ms = int(value)
-                except ValueError:
-                    ms = float(value)
-        except (ValueError, OverflowError):
+                ms = float(value)
+                if ms.is_integer() and ms > 0:
+                    decimal = Decimal(value)
+                    if decimal == decimal.to_integral_value():
+                        ms = int(decimal)
+        except (ValueError, OverflowError, InvalidOperation):
             ms = math.nan
         if type(ms) not in (int, float) or not 0 < ms <= sys.float_info.max:
             raise ValueError(f"{label}[{i}] must be positive and finite")
@@ -122,14 +123,15 @@ def samples(values, label: str) -> list[float]:
     return result
 
 
-def percentage(text: str) -> float:
+def percentage(text: str) -> Fraction:
     try:
         limit = float(text)
-        if limit == 0 and Decimal(text) != 0:
+        decimal = Decimal(text)
+        if not math.isfinite(limit) or (limit == 0 and decimal != 0):
             raise ValueError
+        return Fraction(decimal) if limit else Fraction(0)
     except (InvalidOperation, OverflowError, ValueError):
         raise argparse.ArgumentTypeError("invalid or unrepresentable percentage") from None
-    return limit
 
 
 def recording_object(pairs):
@@ -141,7 +143,7 @@ def recording_object(pairs):
 
 def check_limits(regression: float, speedup: float) -> None:
     for limit in (regression, speedup):
-        if type(limit) not in (int, float) or not 0 <= limit <= sys.float_info.max:
+        if type(limit) not in (int, float, Fraction) or not 0 <= limit <= sys.float_info.max:
             raise ValueError("percentage limits must be finite and nonnegative")
     if regression > sys.float_info.max / 2:
         raise ValueError("p95 limit exceeds the supported range")
@@ -159,7 +161,7 @@ def evaluate_pairs(
     if len(baseline_ms) != len(candidate_ms):
         raise ValueError("baseline_ms and candidate_ms must be non-empty and equal length")
 
-    exact = all(type(t) is int for side in (baseline_ms, candidate_ms) for t in side)
+    exact = any(type(t) is int for side in (baseline_ms, candidate_ms) for t in side)
     b_med, b_p95 = quantiles(baseline_ms, exact)
     c_med, c_p95 = quantiles(candidate_ms, exact)
     med_delta_pct = (c_med - b_med) / b_med * 100
@@ -177,15 +179,19 @@ def evaluate_pairs(
 
     reasons: list[str] = []
     # Compare integer ratios with the decimal spelling of the configured limit.
-    limit = Fraction(str(max_regression_pct)) if exact else max_regression_pct
-    goal = Fraction(str(min_speedup_pct)) if exact else min_speedup_pct
+    def threshold(value):
+        if not exact:
+            return float(value)
+        return Fraction(str(value)) if type(value) is float else value
+
+    limit, goal = threshold(max_regression_pct), threshold(min_speedup_pct)
     if med_delta_pct > limit:
-        reasons.append(f"median regressed by {float(med_delta_pct):.2f}% (limit +{max_regression_pct:.2f}%)")
+        reasons.append(f"median regressed by {float(med_delta_pct):.2f}% (limit +{float(limit):.2f}%)")
     if p95_delta_pct > limit * 2:
-        reasons.append(f"p95 regressed by {float(p95_delta_pct):.2f}% (limit +{max_regression_pct * 2.0:.2f}%)")
+        reasons.append(f"p95 regressed by {float(p95_delta_pct):.2f}% (limit +{float(limit * 2):.2f}%)")
     improvement_pct = -med_delta_pct
     if goal > 0 and improvement_pct < goal:
-        reasons.append(f"median improvement {float(improvement_pct):.2f}% below required {min_speedup_pct:.2f}%")
+        reasons.append(f"median improvement {float(improvement_pct):.2f}% below required {float(goal):.2f}%")
 
     return {
         "ok": len(reasons) == 0,

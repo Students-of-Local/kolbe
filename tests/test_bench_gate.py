@@ -107,6 +107,34 @@ class Measurements(unittest.TestCase):
                         self.assertEqual(result["candidate"]["median_ms"], int(candidate))
                         json.dumps(result, allow_nan=False)
 
+    def test_integer_p95_uses_linear_interpolation(self):
+        for scale in (1, 10**17):
+            n = 85 * scale
+            xs = [n] * 4
+            edge = [n] * 3 + [n + 2 * scale]
+            self.assertTrue(gate.evaluate_pairs(xs, edge, 1)["ok"])
+            edge[-1] += 1
+            report = gate.evaluate_pairs(xs, edge, 1)
+            self.assertEqual(len(report["reasons"]), 1)
+            self.assertTrue(report["reasons"][0].startswith("p95"))
+
+    def test_integer_precision_in_mixed_and_padded_data(self):
+        n = 10**18
+        xs = [1.0] * 19
+        self.assertFalse(gate.evaluate_pairs(xs + [n] * 2, xs + [n + 1] * 2, 0)["ok"])
+        padding = "0" * 5000
+        self.assertFalse(gate.evaluate_pairs([padding + str(n)], [padding + str(n + 1)], 0)["ok"])
+
+    def test_cli_keeps_distinct_decimal_limits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "recording.json"
+            for option, value in (("--max-regression-pct", 1003), ("--min-speedup-pct", 997)):
+                path.write_text(json.dumps({"baseline_ms": [1000] * 2, "candidate_ms": [value] * 2}))
+                for index, limit in enumerate(("0.29999999999999999", "0.3", "0.30000000000000001")):
+                    rejects = index == (0 if value > 1000 else 2)
+                    with self.subTest(option=option, limit=limit), contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(gate.main(["--input", str(path), option, limit]), int(rejects))
+
     def test_invalid_options_do_not_launch_commands(self):
         for option in ("--max-regression-pct nan", "--min-speedup-pct inf", "--runs 0",
                        "--max-regression-pct=-1e-400", "--min-speedup-pct=1e-400",
