@@ -93,6 +93,7 @@
   };
 
   // Every element that holds visible text of its own.
+  const painted = (color, opacity) => color !== 'none' && Number(opacity) > 0 && parse(color)?.[3] !== 0;
   const texts = [];
   const walker = document.createTreeWalker(document.body || doc, NodeFilter.SHOW_TEXT);
   const seen = new Set();
@@ -101,7 +102,15 @@
     const el = n.parentElement;
     if (!el || seen.has(el) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TITLE)$/.test(el.tagName)) continue;
     seen.add(el);
-    if (visible(el)) texts.push(el);
+    if (!visible(el)) continue;
+    if (el instanceof SVGElement) {
+      if (!(el instanceof SVGTextContentElement || (el instanceof SVGAElement && el.closest('text')))) continue;
+      if (el.closest('defs, symbol, clipPath, mask, marker, pattern')) continue;
+      const s = getComputedStyle(el);
+      if (!painted(s.fill, s.fillOpacity) &&
+          !(Number.parseFloat(s.strokeWidth) > 0 && painted(s.stroke, s.strokeOpacity))) continue;
+    }
+    texts.push(el);
   }
 
   const contrast = [];
@@ -118,7 +127,12 @@
       .trim()
       .replace(/^["']|["']$/g, '');
     families.set(family, (families.get(family) || 0) + 1);
-    if (size < 12 && viewport === 'phone') small.push(found(el, { px: size }));
+    if (viewport === 'phone') {
+      // The local font-height vector (0, 1) maps to (c, d) in screen CSS pixels.
+      const matrix = el instanceof SVGElement && el.getScreenCTM();
+      const px = matrix ? size * Math.hypot(matrix.c, matrix.d) : size;
+      if (px < 12) small.push(found(el, { px }));
+    }
     const fg = parse(s.color);
     const bg = backdrop(el);
     if (!fg || !bg) {
