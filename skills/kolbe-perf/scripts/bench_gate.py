@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Interleaved paired A/B performance benchmark gate (kolbe-perf).
 
-Pure Python 3 stdlib. Eliminates cache/thermal drift by alternating baseline and
+Pure Python 3 stdlib. Reduces cache/thermal bias by alternating baseline and
 candidate runs (A/B, B/A) after warmup, then checks median and p95 latency
 against a strict zero-regression threshold.
 """
@@ -52,14 +52,29 @@ def output_digest(raw: bytes, sort_lines: bool = False) -> tuple[str, int]:
     return hashlib.sha256(normalized).hexdigest(), len(raw)
 
 
+def pair(b_cmd, c_cmd, timeout_s, *, reverse, verify, sort_lines):
+    """Keep each time with its own output. Compare only after both timers stop."""
+    def sample(cmd):
+        elapsed, output = run_once(cmd, timeout_s)
+        return elapsed, output if verify else None
+
+    first = sample(c_cmd if reverse else b_cmd)
+    second = sample(b_cmd if reverse else c_cmd)
+    (b_ms, b_out), (c_ms, c_out) = (second, first) if reverse else (first, second)
+    parity = compare_output(b_out, c_out, sort_lines) if verify else None
+    return b_ms, c_ms, parity
+
+
 def check_parity(
     b_cmd: list[str],
     c_cmd: list[str],
     timeout_s: float,
     sort_lines: bool = False,
 ) -> dict[str, object]:
-    _, b_out = run_once(b_cmd, timeout_s)
-    _, c_out = run_once(c_cmd, timeout_s)
+    return pair(b_cmd, c_cmd, timeout_s, reverse=False, verify=True, sort_lines=sort_lines)[2]
+
+
+def compare_output(b_out: bytes, c_out: bytes, sort_lines: bool) -> dict[str, object]:
     b_hash, b_bytes = output_digest(b_out, sort_lines=sort_lines)
     c_hash, c_bytes = output_digest(c_out, sort_lines=sort_lines)
     return {
@@ -72,13 +87,39 @@ def check_parity(
     }
 
 
+def samples(values, label: str) -> list[float]:
+    if not isinstance(values, list) or not values:
+        raise ValueError(f"{label} must be a non-empty list")
+    result = []
+    for i, value in enumerate(values):
+        try:
+            ms = float(value) if type(value) in (float, int, str) else math.nan
+        except (ValueError, OverflowError):
+            ms = math.nan
+        if not math.isfinite(ms) or ms <= 0:
+            raise ValueError(f"{label}[{i}] must be positive and finite")
+        result.append(ms)
+    return result
+
+
+def check_limits(regression: float, speedup: float) -> None:
+    for limit in (regression, speedup):
+        if type(limit) not in (int, float) or not 0 <= limit <= sys.float_info.max:
+            raise ValueError("percentage limits must be finite and nonnegative")
+    if regression > sys.float_info.max / 2:
+        raise ValueError("p95 limit exceeds the supported range")
+
+
 def evaluate_pairs(
     baseline_ms: list[float],
     candidate_ms: list[float],
     max_regression_pct: float = 2.0,
     min_speedup_pct: float = 0.0,
 ) -> dict[str, object]:
-    if not baseline_ms or len(baseline_ms) != len(candidate_ms):
+    check_limits(max_regression_pct, min_speedup_pct)
+    baseline_ms = samples(baseline_ms, "baseline_ms")
+    candidate_ms = samples(candidate_ms, "candidate_ms")
+    if len(baseline_ms) != len(candidate_ms):
         raise ValueError("baseline_ms and candidate_ms must be non-empty and equal length")
 
     b_med = statistics.median(baseline_ms)
@@ -86,9 +127,15 @@ def evaluate_pairs(
     b_p95 = percentile(baseline_ms, 95.0)
     c_p95 = percentile(candidate_ms, 95.0)
 
-    med_delta_pct = ((c_med - b_med) / b_med * 100.0) if b_med > 0 else 0.0
-    p95_delta_pct = ((c_p95 - b_p95) / b_p95 * 100.0) if b_p95 > 0 else 0.0
-    speedup = (b_med / c_med) if c_med > 0 else float("inf")
+    med_delta_pct = (c_med - b_med) / b_med * 100.0
+    p95_delta_pct = (c_p95 - b_p95) / b_p95 * 100.0
+    speedup = b_med / c_med
+    try:
+        b_mean, c_mean = statistics.fmean(baseline_ms), statistics.fmean(candidate_ms)
+    except OverflowError as exc:
+        raise ValueError("mean exceeds the supported range") from exc
+    if not all(map(math.isfinite, (med_delta_pct, p95_delta_pct, speedup, b_mean, c_mean))):
+        raise ValueError("nonfinite benchmark summary")
     wins = sum(1 for b, c in zip(baseline_ms, candidate_ms) if c < b)
     losses = sum(1 for b, c in zip(baseline_ms, candidate_ms) if c > b)
     ties = len(baseline_ms) - wins - losses
@@ -108,12 +155,12 @@ def evaluate_pairs(
         "runs": len(baseline_ms),
         "baseline": {
             "median_ms": round(b_med, 4),
-            "mean_ms": round(statistics.fmean(baseline_ms), 4),
+            "mean_ms": round(b_mean, 4),
             "p95_ms": round(b_p95, 4),
         },
         "candidate": {
             "median_ms": round(c_med, 4),
-            "mean_ms": round(statistics.fmean(candidate_ms), 4),
+            "mean_ms": round(c_mean, 4),
             "p95_ms": round(c_p95, 4),
         },
         "median_delta_pct": round(med_delta_pct, 3),
@@ -126,6 +173,18 @@ def evaluate_pairs(
     }
 
 
+def parity_failure(as_json, result, phase, index):
+    reason = (f"{phase} pair {index}: stdout sha256 mismatch: "
+              f"baseline={result['baseline_sha256'][:12]} ({result['baseline_bytes']}B) vs "
+              f"candidate={result['candidate_sha256'][:12]} ({result['candidate_bytes']}B)")
+    if as_json:
+        print(json.dumps({"ok": False, "verdict": "PARITY_FAIL", "phase": phase,
+                          "pair": index, "parity": result, "reasons": [reason]}, indent=2))
+    else:
+        print(f"PARITY_FAIL bench_gate: {reason}")
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Paired interleaved performance benchmark gate (kolbe-perf).")
     parser.add_argument("--baseline", help="Baseline shell command (parsed safely with shlex.split)")
@@ -136,57 +195,47 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=60.0, help="Per-run timeout in seconds")
     parser.add_argument("--max-regression-pct", type=float, default=2.0, help="Max allowed median slowdown pct")
     parser.add_argument("--min-speedup-pct", type=float, default=0.0, help="Minimum required median speedup pct")
-    parser.add_argument("--check-parity", action="store_true", help="Verify byte-exact stdout sha256 before timing")
+    parser.add_argument("--check-parity", action="store_true", help="Compare stdout before timing and for every warmup and measured pair")
     parser.add_argument("--parity-sort", action="store_true", help="Sort stdout lines before hashing parity")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args(argv)
 
-    parity: dict[str, object] | None = None
-    if args.input:
-        data = json.loads(args.input.read_text(encoding="utf-8"))
-        b_samples = [float(x) for x in data["baseline_ms"]]
-        c_samples = [float(x) for x in data["candidate_ms"]]
-    else:
-        if not args.baseline or not args.candidate:
-            parser.error("Provide --input JSON or both --baseline and --candidate")
-        b_cmd = shlex.split(args.baseline)
-        c_cmd = shlex.split(args.candidate)
-        if args.check_parity:
-            parity = check_parity(b_cmd, c_cmd, args.timeout, sort_lines=args.parity_sort)
-            if not parity["ok"]:
-                fail_report = {
-                    "ok": False,
-                    "verdict": "PARITY_FAIL",
-                    "parity": parity,
-                    "reasons": [
-                        f"stdout sha256 mismatch: baseline={parity['baseline_sha256'][:12]} "
-                        f"({parity['baseline_bytes']}B) vs candidate={parity['candidate_sha256'][:12]} "
-                        f"({parity['candidate_bytes']}B)"
-                    ],
-                }
-                if args.json:
-                    print(json.dumps(fail_report, indent=2))
-                else:
-                    print(f"PARITY_FAIL bench_gate: {fail_report['reasons'][0]}")
-                return 1
-        for _ in range(max(0, args.warmup)):
-            run_once(b_cmd, args.timeout)
-            run_once(c_cmd, args.timeout)
-        b_samples, c_samples = [], []
-        for idx in range(max(1, args.runs)):
-            if idx % 2 == 0:
-                b_samples.append(run_once(b_cmd, args.timeout)[0])
-                c_samples.append(run_once(c_cmd, args.timeout)[0])
-            else:
-                c_samples.append(run_once(c_cmd, args.timeout)[0])
-                b_samples.append(run_once(b_cmd, args.timeout)[0])
-
-    report = evaluate_pairs(
-        b_samples,
-        c_samples,
-        max_regression_pct=args.max_regression_pct,
-        min_speedup_pct=args.min_speedup_pct,
-    )
+    try:
+        check_limits(args.max_regression_pct, args.min_speedup_pct)
+        if args.runs < 1 or args.warmup < 0 or not (0 < args.timeout < math.inf):
+            parser.error("need positive runs, nonnegative warmup and a positive finite timeout")
+        if args.parity_sort and not args.check_parity:
+            parser.error("--parity-sort requires --check-parity")
+        parity = None
+        if args.input:
+            if args.check_parity:
+                parser.error("recorded timings cannot prove stdout parity")
+            data = json.loads(args.input.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                parser.error("expected an object with baseline_ms and candidate_ms")
+            b_samples, c_samples = data.get("baseline_ms"), data.get("candidate_ms")
+        else:
+            b_cmd, c_cmd = shlex.split(args.baseline or ""), shlex.split(args.candidate or "")
+            if not b_cmd or not c_cmd:
+                parser.error("provide --input JSON or both --baseline and --candidate")
+            b_samples, c_samples = [], []
+            phases = (("preflight", int(args.check_parity)), ("warmup", args.warmup), ("measurement", args.runs))
+            for phase, count in phases:
+                for i in range(count):
+                    b_ms, c_ms, result = pair(
+                        b_cmd, c_cmd, args.timeout, reverse=phase == "measurement" and i % 2 == 1,
+                        verify=args.check_parity, sort_lines=args.parity_sort,
+                    )
+                    if result is not None and not result["ok"]:
+                        return parity_failure(args.json, result, phase, i + 1)
+                    if phase == "preflight":
+                        parity = result
+                    if phase == "measurement":
+                        b_samples.append(b_ms)
+                        c_samples.append(c_ms)
+        report = evaluate_pairs(b_samples, c_samples, args.max_regression_pct, args.min_speedup_pct)
+    except (ValueError, OverflowError, OSError) as exc:
+        parser.error(str(exc))
     if parity is not None:
         report["parity"] = parity
     if args.json:
