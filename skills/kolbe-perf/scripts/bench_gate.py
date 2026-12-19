@@ -19,19 +19,33 @@ import subprocess
 import sys
 import time
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from pathlib import Path
 
 
-def percentile(values: list[float], pct: float) -> float:
-    if not values:
-        return 0.0
+def quantiles(values, exact):
+    """Sort once. Interpolate integer readings before any conversion to float."""
     xs = sorted(values)
-    k = (len(xs) - 1) * (pct / 100.0)
-    lo = math.floor(k)
-    hi = math.ceil(k)
-    if lo == hi:
-        return xs[lo]
-    return xs[lo] + (xs[hi] - xs[lo]) * (k - lo)
+    n = len(xs) - 1
+
+    def at(pct):
+        if exact:
+            i, part = divmod(n * pct, 100)
+            lo, hi = xs[i], xs[min(i + 1, n)]
+            return Fraction(lo * (100 - part) + hi * part, 100)
+        if pct == 50:
+            return xs[n // 2] if n % 2 == 0 else (xs[n // 2] + xs[n // 2 + 1]) / 2
+        k = n * (pct / 100)
+        i = math.floor(k)
+        return xs[i] + (xs[math.ceil(k)] - xs[i]) * (k - i)
+
+    return at(50), at(95)
+
+
+def report_ms(value):
+    if isinstance(value, Fraction) and value.denominator == 1:
+        return value.numerator
+    return round(float(value), 4)
 
 
 def run_once(cmd: list[str], timeout_s: float) -> tuple[float, bytes]:
@@ -94,7 +108,12 @@ def samples(values, label: str) -> list[float]:
     result = []
     for i, value in enumerate(values):
         try:
-            ms = float(value) if isinstance(value, str) else value
+            ms = value
+            if isinstance(value, str):
+                try:
+                    ms = int(value)
+                except ValueError:
+                    ms = float(value)
         except (ValueError, OverflowError):
             ms = math.nan
         if type(ms) not in (int, float) or not 0 < ms <= sys.float_info.max:
@@ -140,50 +159,51 @@ def evaluate_pairs(
     if len(baseline_ms) != len(candidate_ms):
         raise ValueError("baseline_ms and candidate_ms must be non-empty and equal length")
 
-    b_med = statistics.median(baseline_ms)
-    c_med = statistics.median(candidate_ms)
-    b_p95 = percentile(baseline_ms, 95.0)
-    c_p95 = percentile(candidate_ms, 95.0)
-
-    med_delta_pct = (c_med - b_med) / b_med * 100.0
-    p95_delta_pct = (c_p95 - b_p95) / b_p95 * 100.0
+    exact = all(type(t) is int for side in (baseline_ms, candidate_ms) for t in side)
+    b_med, b_p95 = quantiles(baseline_ms, exact)
+    c_med, c_p95 = quantiles(candidate_ms, exact)
+    med_delta_pct = (c_med - b_med) / b_med * 100
+    p95_delta_pct = (c_p95 - b_p95) / b_p95 * 100
     speedup = b_med / c_med
     try:
         b_mean, c_mean = statistics.fmean(baseline_ms), statistics.fmean(candidate_ms)
+        if not all(map(math.isfinite, (med_delta_pct, p95_delta_pct, speedup, b_mean, c_mean))):
+            raise ValueError("nonfinite benchmark summary")
     except OverflowError as exc:
-        raise ValueError("mean exceeds the supported range") from exc
-    if not all(map(math.isfinite, (med_delta_pct, p95_delta_pct, speedup, b_mean, c_mean))):
-        raise ValueError("nonfinite benchmark summary")
+        raise ValueError("benchmark summary exceeds the supported range") from exc
     wins = sum(1 for b, c in zip(baseline_ms, candidate_ms) if c < b)
     losses = sum(1 for b, c in zip(baseline_ms, candidate_ms) if c > b)
     ties = len(baseline_ms) - wins - losses
 
     reasons: list[str] = []
-    if med_delta_pct > max_regression_pct:
-        reasons.append(f"median regressed by {med_delta_pct:.2f}% (limit +{max_regression_pct:.2f}%)")
-    if p95_delta_pct > max_regression_pct * 2.0:
-        reasons.append(f"p95 regressed by {p95_delta_pct:.2f}% (limit +{max_regression_pct * 2.0:.2f}%)")
+    # Compare integer ratios with the decimal spelling of the configured limit.
+    limit = Fraction(str(max_regression_pct)) if exact else max_regression_pct
+    goal = Fraction(str(min_speedup_pct)) if exact else min_speedup_pct
+    if med_delta_pct > limit:
+        reasons.append(f"median regressed by {float(med_delta_pct):.2f}% (limit +{max_regression_pct:.2f}%)")
+    if p95_delta_pct > limit * 2:
+        reasons.append(f"p95 regressed by {float(p95_delta_pct):.2f}% (limit +{max_regression_pct * 2.0:.2f}%)")
     improvement_pct = -med_delta_pct
-    if min_speedup_pct > 0 and improvement_pct < min_speedup_pct:
-        reasons.append(f"median improvement {improvement_pct:.2f}% below required {min_speedup_pct:.2f}%")
+    if goal > 0 and improvement_pct < goal:
+        reasons.append(f"median improvement {float(improvement_pct):.2f}% below required {min_speedup_pct:.2f}%")
 
     return {
         "ok": len(reasons) == 0,
         "verdict": "PROMOTE" if len(reasons) == 0 else "REJECT",
         "runs": len(baseline_ms),
         "baseline": {
-            "median_ms": round(b_med, 4),
+            "median_ms": report_ms(b_med),
             "mean_ms": round(b_mean, 4),
-            "p95_ms": round(b_p95, 4),
+            "p95_ms": report_ms(b_p95),
         },
         "candidate": {
-            "median_ms": round(c_med, 4),
+            "median_ms": report_ms(c_med),
             "mean_ms": round(c_mean, 4),
-            "p95_ms": round(c_p95, 4),
+            "p95_ms": report_ms(c_p95),
         },
-        "median_delta_pct": round(med_delta_pct, 3),
-        "p95_delta_pct": round(p95_delta_pct, 3),
-        "speedup_x": round(speedup, 4),
+        "median_delta_pct": round(float(med_delta_pct), 3),
+        "p95_delta_pct": round(float(p95_delta_pct), 3),
+        "speedup_x": round(float(speedup), 4),
         "paired_wins": wins,
         "paired_losses": losses,
         "paired_ties": ties,

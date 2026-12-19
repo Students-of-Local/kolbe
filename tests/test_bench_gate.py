@@ -71,6 +71,42 @@ class Measurements(unittest.TestCase):
         report = gate.evaluate_pairs([2**53], [2**53 + 1], max_regression_pct=0)
         self.assertEqual((report["verdict"], report["paired_losses"]), ("REJECT", 1))
 
+    def test_interpolated_integer_thresholds(self):
+        n = 10**18
+        for count in (1, 2, 3, 8):
+            xs = [n] * count
+            with self.subTest(count=count):
+                self.assertFalse(gate.evaluate_pairs(xs, [n + 1] * count, 0)["ok"])
+                self.assertTrue(gate.evaluate_pairs(xs, [n - 1] * count, 0)["ok"])
+                edge = n + 3 * (n // 1000)
+                self.assertTrue(gate.evaluate_pairs(xs, [edge] * count, 0.3)["ok"])
+                self.assertFalse(gate.evaluate_pairs(xs, [edge + 1] * count, 0.3)["ok"])
+                goal = n - 3 * (n // 1000)
+                self.assertTrue(gate.evaluate_pairs(xs, [goal] * count, min_speedup_pct=0.3)["ok"])
+                self.assertFalse(gate.evaluate_pairs(xs, [goal + 1] * count, min_speedup_pct=0.3)["ok"])
+        report = gate.evaluate_pairs([n] * 4, [n, n, n, n + 1], 0)
+        self.assertEqual(len(report["reasons"]), 1)
+        self.assertTrue(report["reasons"][0].startswith("p95"))
+        self.assertTrue(gate.evaluate_pairs([1000, 1000], [1003, 1003], 0.3)["ok"])
+        self.assertTrue(gate.evaluate_pairs([1, 2], [1, 2], 0)["ok"])
+        self.assertFalse(gate.evaluate_pairs([1, 2], [1, 3], 0)["ok"])
+
+    def test_recorded_integer_threshold(self):
+        n = 10**18
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "recording.json"
+            for extra in (0, 1):
+                for convert in (int, str):
+                    candidate = convert(n + 3 * (n // 1000) + extra)
+                    path.write_text(json.dumps({"baseline_ms": [n, n], "candidate_ms": [candidate] * 2}))
+                    with self.subTest(extra=extra, convert=convert), contextlib.redirect_stdout(io.StringIO()) as out:
+                        code = gate.main(["--input", str(path), "--max-regression-pct", "0.3", "--json"])
+                        self.assertEqual(code, extra)
+                        result = json.loads(out.getvalue())
+                        self.assertEqual(result["paired_losses"], 2)
+                        self.assertEqual(result["candidate"]["median_ms"], int(candidate))
+                        json.dumps(result, allow_nan=False)
+
     def test_invalid_options_do_not_launch_commands(self):
         for option in ("--max-regression-pct nan", "--min-speedup-pct inf", "--runs 0",
                        "--max-regression-pct=-1e-400", "--min-speedup-pct=1e-400",
