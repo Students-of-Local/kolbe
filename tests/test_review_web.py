@@ -47,6 +47,69 @@ class ReviewWebTests(unittest.TestCase):
         self.assertEqual([(f["what"], f["px"]) for f in phone["small"]], [("text#after", 5)])
         self.assertEqual(desktop["smallCount"], 0)
 
+    def test_collapsed_space_run_before_rotated_span(self):
+        phone, desktop = self.review("""<svg width="360" height="190">
+          <text font-size="10" transform="scale(.5 2)">A   <tspan rotate="90">B</tspan></text>
+          <g font-size="10" transform="scale(.5 2)">
+            <text y="35" rotate="0 0 90 0 0">A <!--split-->  <tspan id="short">B</tspan></text>
+            <text y="60" rotate="0 0 90 0 0" xml:space="preserve">A <!--split-->  <tspan>B</tspan></text>
+          </g>
+        </svg>""")
+        self.assertEqual([(f["what"], f["px"]) for f in phone["small"]], [("tspan", 5), ("tspan#short", 5)])
+        self.assertEqual(desktop["smallCount"], 0)
+
+    def test_reused_text_whitespace_in_both_orders(self):
+        uses = ['<use href="#label" id="short" y="20"/>',
+                '<use href="#label" style="white-space:pre" y="40"/>']
+        for order in (uses, uses[::-1]):
+            phone, desktop = self.review("""<svg width="360" height="220">
+              <defs display="none">
+                <text id="label" style="white-space:inherit" rotate="0 0 90 0 0">A   B</text>
+                <text id="plain" rotate="0 0 90 0 0">A   B</text>
+              </defs>
+              <g transform="scale(.5 2)" font-size="10">
+                <use href="#plain" id="default" y="60" style="white-space:pre"/>
+              """ + "".join(order) + "</g></svg>")
+            self.assertEqual([(f["what"], f["px"]) for f in phone["small"]], [("use#default", 5), ("use#short", 5)])
+            self.assertEqual(desktop["smallCount"], 0)
+
+    def test_direct_svg_text_instances(self):
+        phone, desktop = self.review("""<svg width="360" height="320">
+          <defs font-size="28" fill="none">
+            <text id="label" font-size="20" y="30">Revenue</text>
+            <text id="plain" y="30">Unit</text>
+            <text id="turned" transform="rotate(90)" font-size="18" y="0">Axis</text>
+            <text id="blank" fill="none" font-size="8" y="30">Blank</text>
+            <text id="unused" font-size="7" y="30">Hidden</text>
+            <text id="half" style="scale: .5" font-size="20">Local</text>
+            <text id="side" style="rotate: 90deg" font-size="18">Top</text>
+            <text id="ink" visibility="visible" font-size="9">Key</text>
+          </defs>
+          <defs display="none">
+            <text id="glyph" font-size="10" rotate="90">Axis</text>
+          </defs>
+          <use id="first" href="#label" transform="scale(.5)"/>
+          <use id="second" href="#label" transform="translate(140 50) scale(.5)"/>
+          <use href="#label" y="60" font-size="8"/>
+          <use id="third" href="#plain" font-size="9" y="100"/>
+          <use id="axis" href="#turned" transform="translate(210 140) scale(.5 2)"/>
+          <use href="#blank" fill="black"/><use href="#plain" font-size="9" fill="none"/>
+          <use href="#label" transform="scale(.5)" opacity="0"/>
+          <use id="scale" href="#half" x="10" y="180"/>
+          <use id="rotate" href="#side" transform="translate(90 180) scale(.5 2)"/>
+          <use id="angle" href="#glyph" transform="translate(140 180) scale(.5 2)"/>
+          <use href="#glyph" transform="translate(140 270) scale(2 .5)"/>
+          <use id="shown" href="#ink" y="290" visibility="hidden"/>
+          <use href="#plain" font-size="9" y="310" visibility="hidden"/>
+        </svg>""")
+        self.assertEqual([(f["what"], f["px"]) for f in phone["small"]],
+                         [("use#first", 10), ("use#second", 10), ("use#third", 9), ("use#axis", 9),
+                          ("use#scale", 10), ("use#rotate", 9), ("use#angle", 5), ("use#shown", 9)])
+        self.assertEqual(phone["smallCount"], 8)
+        first, second = (f["box"] for f in phone["small"][:2])
+        self.assertEqual([b - a for a, b in zip(first, second)], [140, 50, 0, 0])
+        self.assertEqual(desktop["smallCount"], 0)
+
     def test_rendered_svg_labels(self):
         phone, desktop = self.review("""
           <svg width="100%" viewBox="0 0 780 400">
