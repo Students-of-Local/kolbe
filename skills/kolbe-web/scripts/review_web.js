@@ -93,7 +93,14 @@
   };
 
   // Every element that holds visible text of its own.
-  const painted = (color, opacity) => color !== 'none' && Number(opacity) > 0 && parse(color)?.[3] !== 0;
+  const painted = (color, opacity) => {
+    if (color === 'none' || Number(opacity) === 0) return false;
+    // A paint server may be visible even when its fallback color is transparent.
+    if (color.startsWith('url(')) return true;
+    // Modern computed colors retain their color space and use slash alpha.
+    const slash = color.lastIndexOf('/');
+    return slash < 0 ? parse(color)?.[3] !== 0 : Number.parseFloat(color.slice(slash + 1)) > 0;
+  };
   const texts = [];
   const walker = document.createTreeWalker(document.body || doc, NodeFilter.SHOW_TEXT);
   const seen = new Set();
