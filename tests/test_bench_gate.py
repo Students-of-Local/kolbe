@@ -51,6 +51,8 @@ class Measurements(unittest.TestCase):
                 self.assertEqual(gate.main(["--input", str(path), "--json"]), 0)
             self.assertEqual(json.loads(out.getvalue())["median_delta_pct"], -10)
             self.invalid_cli("--input", str(path), "--check-parity")
+            path.write_text("[" * 10000 + "]" * 10000)
+            self.invalid_cli("--input", str(path))
 
     def test_direct_limits_and_threshold_boundaries(self):
         for limit in (False, -1, float("nan"), float("inf"), 10**400):
@@ -60,9 +62,12 @@ class Measurements(unittest.TestCase):
                 gate.evaluate_pairs([100], [99], min_speedup_pct=limit)
         self.assertTrue(gate.evaluate_pairs([100], [102])["ok"])
         self.assertFalse(gate.evaluate_pairs([100], [101], max_regression_pct=0)["ok"])
+        report = gate.evaluate_pairs([2**53], [2**53 + 1], max_regression_pct=0)
+        self.assertEqual((report["verdict"], report["paired_losses"]), ("REJECT", 1))
 
     def test_invalid_options_do_not_launch_commands(self):
         for option in ("--max-regression-pct nan", "--min-speedup-pct inf", "--runs 0",
+                       "--max-regression-pct=-1e-400", "--min-speedup-pct=1e-400",
                        "--warmup -1", "--timeout 0", "--timeout nan", "--parity-sort",
                        "--max-regression-pct -1", "--min-speedup-pct -1"):
             with self.subTest(option=option):
@@ -91,6 +96,7 @@ class Measurements(unittest.TestCase):
     def test_sorted_output_preserves_multiplicity(self):
         pair = [(10, b"1\n2\n"), (5, b"2\n1\n")]
         samples = pair * 3 + pair[::-1]
+        self.assertEqual(self.live(samples, "--check-parity")[0], 1)
         code, report, order = self.live(samples, "--check-parity", "--parity-sort")
         self.assertEqual((code, report["paired_wins"], order), (0, 2, list("abababba")))
         samples[-2] = (5, b"1\n2\n2\n")

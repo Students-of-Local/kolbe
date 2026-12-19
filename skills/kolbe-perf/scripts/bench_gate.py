@@ -18,6 +18,7 @@ import statistics
 import subprocess
 import sys
 import time
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 
@@ -93,13 +94,24 @@ def samples(values, label: str) -> list[float]:
     result = []
     for i, value in enumerate(values):
         try:
-            ms = float(value) if type(value) in (float, int, str) else math.nan
+            ms = float(value) if isinstance(value, str) else value
         except (ValueError, OverflowError):
             ms = math.nan
-        if not math.isfinite(ms) or ms <= 0:
+        if type(ms) not in (int, float) or not 0 < ms <= sys.float_info.max:
             raise ValueError(f"{label}[{i}] must be positive and finite")
         result.append(ms)
     return result
+
+
+def percentage(text: str) -> float:
+    try:
+        value = Decimal(text)
+        limit = float(value)
+    except (InvalidOperation, OverflowError, ValueError):
+        raise argparse.ArgumentTypeError("invalid percentage") from None
+    if not math.isfinite(limit) or value < 0 or (value and not limit):
+        raise argparse.ArgumentTypeError("need a finite, representable nonnegative percentage")
+    return limit
 
 
 def check_limits(regression: float, speedup: float) -> None:
@@ -193,8 +205,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runs", type=int, default=11, help="Number of paired benchmark iterations")
     parser.add_argument("--warmup", type=int, default=2, help="Warmup iterations per command")
     parser.add_argument("--timeout", type=float, default=60.0, help="Per-run timeout in seconds")
-    parser.add_argument("--max-regression-pct", type=float, default=2.0, help="Max allowed median slowdown pct")
-    parser.add_argument("--min-speedup-pct", type=float, default=0.0, help="Minimum required median speedup pct")
+    parser.add_argument("--max-regression-pct", type=percentage, default=2.0, help="Max allowed median slowdown pct")
+    parser.add_argument("--min-speedup-pct", type=percentage, default=0.0, help="Minimum required median speedup pct")
     parser.add_argument("--check-parity", action="store_true", help="Compare stdout before timing and for every warmup and measured pair")
     parser.add_argument("--parity-sort", action="store_true", help="Sort stdout lines before hashing parity")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
@@ -210,7 +222,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.input:
             if args.check_parity:
                 parser.error("recorded timings cannot prove stdout parity")
-            data = json.loads(args.input.read_text(encoding="utf-8"))
+            try:
+                data = json.loads(args.input.read_text(encoding="utf-8"))
+            except RecursionError:
+                parser.error("recording nested too deeply")
             if not isinstance(data, dict):
                 parser.error("expected an object with baseline_ms and candidate_ms")
             b_samples, c_samples = data.get("baseline_ms"), data.get("candidate_ms")
