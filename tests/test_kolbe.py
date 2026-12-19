@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -266,6 +267,78 @@ class KolbeSuiteTests(unittest.TestCase):
             bad_res = run_py(checker, "--results", str(regressed), "--veto-regression", "--json")
             self.assertEqual(bad_res.returncode, 1)
             self.assertEqual(json.loads(bad_res.stdout)["verdict"], "REJECT")
+
+    def test_eval_gate_protects_every_pair_by_default(self):
+        checker = ROOT / "skills/kolbe-ai-ml/scripts/eval_gate.py"
+        evaluate = runpy.run_path(str(checker))["evaluate"]
+        win = dict(id="one", baseline_score=0, candidate_score=1)
+        loss = dict(id="two", baseline_score=1, candidate_score=0.99999999999)
+        tie = dict(win, candidate_score=0)
+        saving = dict(tie, baseline_tokens=100, candidate_tokens=70)
+        self.assertFalse(evaluate([win, loss], veto_regression=False)["ok"])
+        self.assertTrue(evaluate([saving])["ok"])
+        self.assertFalse(evaluate([saving], min_lift=0.01)["ok"])
+        with self.assertRaises(ValueError):
+            evaluate([win, loss], max_case_drop=1)
+        with self.assertRaises(ValueError):
+            evaluate([win], max_token_overhead_pct=10)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "cases.json"
+
+            def check(rows, *flags):
+                path.write_text(json.dumps({"cases": rows}), encoding="utf-8")
+                return run_py(checker, "--results", str(path), "--json", *flags)
+
+            def rejected(rows, reason, *flags):
+                result = check(rows, *flags)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["verdict"], "REJECT")
+                self.assertIn(reason, " ".join(report["reasons"]))
+                self.assertNotIn("Traceback", result.stderr)
+
+            boundary = [dict(win, baseline_score=0.6, candidate_score=0.7)]
+            self.assertTrue(evaluate(boundary, min_lift=0.1)["ok"])
+            self.assertEqual(check(boundary, "--min-lift", "0.1").returncode, 0)
+            rejected(boundary, "below minimum", "--min-lift", "0.10000000000000001")
+            rejected([win, loss], "two")
+            large = [win, dict(loss, baseline_score=2**53+1, candidate_score=2**53)]
+            self.assertFalse(evaluate(large)["ok"])
+            rejected(large, "two")
+            rejected([tie], "no score gain")
+            self.assertEqual(check([saving]).returncode, 0)
+            rejected([dict(saving, candidate_score=1, candidate_tokens=130)],
+                     "exceeds budget", "--max-token-overhead-pct", "10")
+            mixed = dict(loss, baseline_score=10**23 - 1, candidate_score=1e23)
+            self.assertEqual(evaluate([mixed])["losses"], 1)
+            for bad_id in ("\0", "line\nbreak", "a\x1bb"):
+                bad = dict(win, id=bad_id)
+                with self.assertRaises(ValueError):
+                    evaluate([bad])
+                self.assertEqual(check([bad]).returncode, 2)
+            huge = dict(win, baseline_tokens=1, candidate_tokens=10**307)
+            self.assertEqual(check([huge]).returncode, 2)
+            for flag in ("--max-case-drop", "--min-lift", "--max-token-overhead-pct"):
+                for malformed in ("0._5", "0__0"):
+                    self.assertEqual(check([saving], flag, malformed).returncode, 2)
+            for flag in ("--max-case-drop", "--min-lift"):
+                self.assertEqual(check([saving], flag, "1e-400").returncode, 2)
+            for rows in ([dict(win, critical=float("nan"))], [dict(win, id="\ud800")],
+                         [], [None], [{}], [win, win], [dict(win, id=42)], [dict(win, id=" ")],
+                         [win, dict(win, id=" one ")], [dict(win, candidate_score=True)],
+                         [dict(win, baseline_score=float("nan"))], [dict(win, baseline_tokens=1)],
+                         [dict(saving, baseline_tokens=0)], [saving, loss],
+                         [dict(saving, candidate_tokens=-1)], [dict(saving, candidate_tokens=1.1)]):
+                with self.subTest(rows=rows):
+                    result = check(rows)
+                    self.assertEqual(result.returncode, 2, result.stdout)
+                    self.assertNotIn("Traceback", result.stderr)
+            for flag, value in (("--min-lift", "-1"), ("--max-case-drop", "1"),
+                                ("--min-lift", "nan"), ("--max-token-overhead-pct", "inf"),
+                                ("--max-token-overhead-pct", "10")):
+                self.assertEqual(check([win], flag, value).returncode, 2)
+            path.write_text("[", encoding="utf-8")
+            self.assertEqual(run_py(checker, "--results", str(path)).returncode, 2)
 
     def test_native_audit_flags_wrappers_unpinned_rune_and_ui_blocking_io(self):
         checker = ROOT / "skills/kolbe-native/scripts/native_audit.py"
