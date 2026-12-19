@@ -292,6 +292,41 @@ class KolbeSuiteTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0)
             self.assertEqual(json.loads(result.stdout)["verdict"], "PROMOTE")
 
+    def test_eval_gate_cached_cases_without_percentage_budget(self):
+        checker = ROOT / "skills/kolbe-ai-ml/scripts/eval_gate.py"
+        evaluate = runpy.run_path(str(checker))["evaluate"]
+        cached = dict(id="cached", baseline_score=0.5, baseline_tokens=0)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "cases.json"
+
+            def run(rows, *flags):
+                path.write_text(json.dumps(rows), encoding="utf-8")
+                return run_py(checker, "--results", str(path), "--json", *flags)
+
+            for tokens in (0, 7):
+                for score, expected in ((1, "PROMOTE"), (0.5, "REJECT"), (0, "REJECT")):
+                    rows = [dict(cached, candidate_tokens=tokens, candidate_score=score)]
+                    report = evaluate(rows)
+                    self.assertEqual(report["verdict"], expected)
+                    self.assertIsNone(report["token_overhead_pct"])
+                    result = run(rows)
+                    self.assertEqual(result.returncode, int(expected == "REJECT"))
+                    self.assertEqual(json.loads(result.stdout), report)
+                    with self.assertRaisesRegex(ValueError, "positive baseline"):
+                        evaluate(rows, max_token_overhead_pct=5)
+                    budgeted = run(rows, "--max-token-overhead-pct", "5")
+                    self.assertEqual(budgeted.returncode, 2)
+                    self.assertIn("positive baseline", budgeted.stderr)
+
+            win = dict(cached, candidate_tokens=0, candidate_score=1)
+            for key in ("baseline_tokens", "candidate_tokens"):
+                missing = win.copy()
+                del missing[key]
+                for rows in ([missing], [dict(win, **{key: -1}), dict(win, id="other", **{key: 1})]):
+                    with self.assertRaises(ValueError):
+                        evaluate(rows)
+                    self.assertEqual(run(rows).returncode, 2)
+
     def test_eval_gate_protects_every_pair_by_default(self):
         checker = ROOT / "skills/kolbe-ai-ml/scripts/eval_gate.py"
         evaluate = runpy.run_path(str(checker))["evaluate"]
@@ -351,7 +386,7 @@ class KolbeSuiteTests(unittest.TestCase):
                          [], [None], [{}], [win, win], [dict(win, id=42)], [dict(win, id=" ")],
                          [win, dict(win, id=" one ")], [dict(win, candidate_score=True)],
                          [dict(win, baseline_score=float("nan"))], [dict(win, baseline_tokens=1)],
-                         [dict(saving, baseline_tokens=0)], [saving, loss],
+                         [saving, loss],
                          [dict(saving, candidate_tokens=-1)], [dict(saving, candidate_tokens=1.1)]):
                 with self.subTest(rows=rows):
                     result = check(rows)
