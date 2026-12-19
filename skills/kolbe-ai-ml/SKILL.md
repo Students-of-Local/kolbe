@@ -29,7 +29,7 @@ Ship AI features and agent workflows with empirical rigor. Never ship a prompt, 
    ```sh
    python3 scripts/eval_gate.py --results paired_eval.json --veto-regression
    ```
-   Pair each held-out input by unique string ID. Compare the bare model, current version and candidate with matching tools, settings and budgets. Score blind against a domain rubric. For design, inspect actual renders at matched sizes and exercise the main action and error recovery. Give each required outcome its own case so a polish gain cannot hide broken behavior.
+   Pair each held-out input by unique string ID. Compare the bare model, current version and candidate with matching tools, settings and budgets. Score blind against a domain rubric. For design, have a human reviewer inspect actual renders at matched sizes and exercise the main action and error recovery. Give each required outcome its own case so a polish gain cannot hide broken behavior.
 
    Any case loss vetoes promotion, even without the legacy flag. Keep `--max-case-drop` at zero. Require a mean gain meeting `--min-lift` or, at zero minimum, identical scores with fewer total tokens. For token comparisons supply both integer counts for every case and set `--max-token-overhead-pct` when budgeted. Measure latency separately. Keep the baseline when evidence is missing.
 

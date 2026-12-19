@@ -289,12 +289,30 @@ class KolbeSuiteTests(unittest.TestCase):
                 path.write_text(json.dumps({"cases": rows}), encoding="utf-8")
                 return run_py(checker, "--results", str(path), "--json", *flags)
 
-            self.assertEqual(check([win, loss]).returncode, 1)
-            self.assertEqual(check([tie]).returncode, 1)
+            def rejected(rows, reason, *flags):
+                result = check(rows, *flags)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["verdict"], "REJECT")
+                self.assertIn(reason, " ".join(report["reasons"]))
+                self.assertNotIn("Traceback", result.stderr)
+
+            boundary = [dict(win, baseline_score=0.6, candidate_score=0.7)]
+            self.assertTrue(evaluate(boundary, min_lift=0.1)["ok"])
+            self.assertEqual(check(boundary, "--min-lift", "0.1").returncode, 0)
+            rejected(boundary, "below minimum", "--min-lift", "0.10000000000000001")
+            rejected([win, loss], "two")
+            large = [win, dict(loss, baseline_score=2**53+1, candidate_score=2**53)]
+            self.assertFalse(evaluate(large)["ok"])
+            rejected(large, "two")
+            rejected([tie], "no score gain")
             self.assertEqual(check([saving]).returncode, 0)
-            self.assertEqual(check([dict(saving, candidate_score=1, candidate_tokens=130)],
-                                   "--max-token-overhead-pct", "10").returncode, 1)
-            for rows in ([], [None], [{}], [win, win], [dict(win, id=42)], [dict(win, id=" ")],
+            rejected([dict(saving, candidate_score=1, candidate_tokens=130)],
+                     "exceeds budget", "--max-token-overhead-pct", "10")
+            for flag in ("--max-case-drop", "--min-lift"):
+                self.assertEqual(check([saving], flag, "1e-400").returncode, 2)
+            for rows in ([dict(win, critical=float("nan"))], [dict(win, id="\ud800")],
+                         [], [None], [{}], [win, win], [dict(win, id=42)], [dict(win, id=" ")],
                          [win, dict(win, id=" one ")], [dict(win, candidate_score=True)],
                          [dict(win, baseline_score=float("nan"))], [dict(win, baseline_tokens=1)],
                          [dict(saving, baseline_tokens=0)], [saving, loss],
