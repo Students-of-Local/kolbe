@@ -97,6 +97,7 @@ def evaluate(
     regressions: list[dict[str, object]] = []
     b_toks = c_toks = 0
     tok_pairs = 0
+    over_budget: list[str] = []
 
     for idx, row in enumerate(cases):
         if not isinstance(row, dict):
@@ -137,6 +138,8 @@ def evaluate(
             b_toks += bt
             c_toks += ct
             tok_pairs += 1
+            if max_token_overhead_pct is not None and (ct - bt) * 100 > budget * bt:
+                over_budget.append(cid)
 
     if tok_pairs and tok_pairs != len(cases):
         raise ValueError("token comparison requires all pairs")
@@ -162,10 +165,9 @@ def evaluate(
     if regressions:
         ids = ", ".join(r["id"] for r in regressions[:5])
         reasons.append(f"{len(regressions)} per-case regression(s) vetoed promotion ({ids})")
-    if max_token_overhead_pct is not None and (c_toks - b_toks) * 100 > budget * b_toks:
-        reasons.append(
-            f"token overhead +{token_overhead_pct:.1f}% exceeds budget +{max_token_overhead_pct:.1f}%"
-        )
+    # Bounding every pair also bounds the sum. A zero baseline cannot grow.
+    if over_budget:
+        reasons.append(f"token overhead exceeds budget on {len(over_budget)} case(s) ({', '.join(over_budget[:5])})")
 
     return {
         "ok": len(reasons) == 0,
@@ -191,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-lift", type=threshold, default=0.0, help="Minimum required mean score lift")
     parser.add_argument("--veto-regression", action="store_true", help="Compatibility flag, every regression is vetoed")
     parser.add_argument("--max-case-drop", type=threshold, default=0.0, help="Must be zero")
-    parser.add_argument("--max-token-overhead-pct", type=threshold, default=None, help="Max allowed token overhead percentage")
+    parser.add_argument("--max-token-overhead-pct", type=threshold, default=None, help="Max token overhead percentage for each pair and the total")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     try:
         args = parser.parse_args(argv)

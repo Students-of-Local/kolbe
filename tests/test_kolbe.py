@@ -292,6 +292,29 @@ class KolbeSuiteTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0)
             self.assertEqual(json.loads(result.stdout)["verdict"], "PROMOTE")
 
+    def test_token_budget_applies_to_each_pair(self):
+        checker = ROOT / "skills/kolbe-ai-ml/scripts/eval_gate.py"
+        evaluate = runpy.run_path(str(checker))["evaluate"]
+        gain = dict(id="saving", baseline_score=0, candidate_score=1, baseline_tokens=100, candidate_tokens=20)
+        tie = dict(id="extra", baseline_score=1, candidate_score=1, prompt="fake-input", output="fake-output")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "pairs.json"
+            for start, end, limit, ok in ((100, 101, 0, False), (100, 100, 0, True),
+                                          (0, 1, 5, False), (0, 0, 5, True),
+                                          (8, 9, 12.5, True), (8, 10, 12.5, False)):
+                extra = dict(tie, baseline_tokens=start, candidate_tokens=end)
+                for rows in ([gain, extra], [extra, gain]):
+                    with self.subTest(start=start, end=end, limit=limit, first=rows[0]["id"]):
+                        report = evaluate(rows, max_token_overhead_pct=limit)
+                        self.assertEqual(report["ok"], ok)
+                        if not ok:
+                            self.assertIn("extra", " ".join(report["reasons"]))
+                        path.write_text(json.dumps(rows), encoding="utf-8")
+                        run = run_py(checker, "--results", str(path), "--json", "--max-token-overhead-pct", str(limit))
+                        self.assertEqual(run.returncode, int(not ok))
+                        self.assertEqual(json.loads(run.stdout), report)
+                        self.assertNotIn("fake-", run.stdout + run.stderr)
+
     def test_eval_gate_cached_cases_without_percentage_budget(self):
         checker = ROOT / "skills/kolbe-ai-ml/scripts/eval_gate.py"
         evaluate = runpy.run_path(str(checker))["evaluate"]
