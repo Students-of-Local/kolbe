@@ -124,27 +124,27 @@
     !el.closest('defs, symbol, clipPath, mask, marker, pattern') &&
     (painted(s.fill, s.fillOpacity) || (Number.parseFloat(s.strokeWidth) > 0 && painted(s.stroke, s.strokeOpacity)));
 
+  const glyphs = new Map();
   const svgHeight = (el, size) => {
     const { a, b, c, d } = el.getScreenCTM() || new DOMMatrix();
-    const base = size * Math.hypot(c, d);
-    if (a * a + b * b === c * c + d * d && a * c + b * d === 0) return base;
-    // Whitespace collapses across spans. Index from the text root, but use each owner's screen transform.
-    const run = el.closest('text') || el, owners = [];
-    const nodes = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
-    for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
-      if (n.parentElement.checkVisibility?.() === false) continue;
-      const preserve = getComputedStyle(n.parentElement).whiteSpaceCollapse === 'preserve';
-      for (const ch of n.data.split(''))
-        if (/[^ \t\r\n]/.test(ch)) owners.push(n.parentElement);
-        else if (preserve || owners.at(-1)) owners.push(null);
+    const base = Math.hypot(c, d), run = el.closest('text') || el;
+    if (a * a + b * b === c * c + d * d && a * c + b * d === 0) return size * base;
+    if (!glyphs.has(run)) {
+      const owners = [], nodes = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
+      for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
+        if (n.parentElement.checkVisibility?.() === false) continue;
+        const preserve = ['preserve', 'break-spaces'].includes(getComputedStyle(n.parentElement).whiteSpaceCollapse);
+        for (const ch of n.data.split(''))
+          if (/[^ \t\r\n]/.test(ch)) owners.push(n.parentElement);
+          else if (preserve || owners.at(-1)) owners.push(null);
+      }
+      glyphs.set(run, Map.groupBy(owners.slice(0, run.getNumberOfChars()).keys(), i => owners[i]));
     }
-    let min = Infinity;
-    for (let i = 0, count = run.getNumberOfChars(); i < count; i++) {
-      if (owners[i] !== el) continue;
+    const indexes = glyphs.get(run).get(el) || [];
+    return size * indexes.reduce((min, i) => {
       const angle = run.getRotationOfChar(i) * Math.PI / 180, x = -Math.sin(angle), y = Math.cos(angle);
-      min = Math.min(min, Math.hypot(a * x + c * y, b * x + d * y));
-    }
-    return Number.isFinite(min) ? size * min : base;
+      return Math.min(min, Math.hypot(a * x + c * y, b * x + d * y));
+    }, indexes.length ? Infinity : base);
   };
   // Every element that holds visible text of its own.
   const texts = [];

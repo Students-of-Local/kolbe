@@ -37,6 +37,16 @@ class ReviewWebTests(unittest.TestCase):
             self.assertAlmostEqual(finding["px"], px, places=5)
         self.assertEqual(desktop["smallCount"], 0)
 
+    def test_preserved_svg_spaces_keep_their_rotation_indexes(self):
+        phone, desktop = self.review("""<svg width="360" height="180">
+          <g transform="scale(.5 2)" font-size="10">
+            <text x="30" y="24" id="after" style="white-space:break-spaces" rotate="0 0 0 90">A  B</text>
+            <text x="30" y="52" id="space" style="white-space:break-spaces" rotate="0 0 90 0">A  B</text>
+          </g>
+        </svg>""")
+        self.assertEqual([(f["what"], f["px"]) for f in phone["small"]], [("text#after", 5)])
+        self.assertEqual(desktop["smallCount"], 0)
+
     def test_rendered_svg_labels(self):
         phone, desktop = self.review("""
           <svg width="100%" viewBox="0 0 780 400">
