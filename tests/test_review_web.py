@@ -13,11 +13,30 @@ AUDIT = Path(__file__).resolve().parents[1] / "skills/kolbe-web/scripts/review_w
 
 
 class ReviewWebTests(unittest.TestCase):
+    def test_glyph_rotation_precedes_screen_scaling(self):
+        phone, desktop = self.review("""<svg width="360" height="470">
+          <g transform="scale(.5 2)" font-size="10">
+            <text x="36" y="24" id="turn" rotate="90">Coast</text>
+            <text x="36" y="51" id="list" rotate="0 0 90">East</text>
+            <text x="36" y="77" rotate="-90"><tspan id="inherited">Hill</tspan></text>
+            <text x="36" y="100" id="vertical" writing-mode="vertical-rl">Route</text>
+            <text x="36" y="153" rotate="0 90">A<tspan id="child">B</tspan></text>
+            <text x="36" y="178" rotate="90"><tspan rotate="0">Upright</tspan></text>
+          </g>
+          <text x="100" y="50" font-size="10" rotate="90" transform="scale(2 .5)">Wide</text>
+          <text id="lean" font-size="16" rotate="45" transform="matrix(1 0 .6 .8 165 135)">Bank</text>
+          <text id="css" font-size="18" rotate="90" style="transform:translate(190px,240px) scale(.5,1)">Tree</text>
+        </svg>""")
+        self.assertEqual(phone["smallCount"], 7)
+        self.assertEqual([f["what"] for f in phone["small"]],
+                         ["text#turn", "text#list", "tspan#inherited", "text#vertical",
+                          "tspan#child", "text#lean", "text#css"])
+        for finding, px in zip(phone["small"], [5, 5, 5, 5, 5, 16 * (0.4 ** .5), 9]):
+            self.assertAlmostEqual(finding["px"], px, places=5)
+        self.assertEqual(desktop["smallCount"], 0)
+
     def test_rendered_svg_labels(self):
-        browser = os.environ.get("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
-        self.assertTrue(browser, "Set CHROME_BIN to an installed Chrome or Chromium executable")
-        # Iframes avoid the browser's minimum window width. Both run the identical page.
-        page = """<!doctype html><body style="margin:0">
+        phone, desktop = self.review("""
           <svg width="100%" viewBox="0 0 780 400">
             <title>Overview</title><desc>Routes by rail</desc>
             <defs><text font-size="8">Unused</text>
@@ -49,7 +68,22 @@ class ReviewWebTests(unittest.TestCase):
             <text x="540" y="208" id="park" font-size="16" fill="url(#absent) green">Park</text>
           </svg>
           <p id="note" style="font-size:11px">Timetable</p>
-        """ + "<script>window.review = " + AUDIT.read_text(encoding="utf-8") + "</script>"
+        """)
+        for report in (phone, desktop):
+            self.assertIn("AuditGhost", report["families"])
+            self.assertEqual(report["contrastCount"], 1)
+        self.assertEqual(phone["smallCount"], 8)
+        self.assertEqual([(f["what"].split()[0], f["px"]) for f in phone["small"]],
+                         [("text#stop", 9), ("tspan#bay", 10), ("text#east", 8), ("text#dock", 8),
+                          ("text#hill", 10), ("text#pier", 9), ("text#park", 8), ("p#note", 11)])
+        self.assertEqual(desktop["smallCount"], 0)
+
+    def review(self, markup):
+        browser = os.environ.get("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
+        self.assertTrue(browser, "Set CHROME_BIN to an installed Chrome or Chromium executable")
+        # Iframes avoid the browser's minimum window width. Both run the identical page.
+        page = '<!doctype html><body style="margin:0">' + markup
+        page += "<script>window.review = " + AUDIT.read_text(encoding="utf-8") + "</script>"
         frames = "".join(f'<iframe name="{name}" width="{width}" height="800" srcdoc="{html.escape(page)}"></iframe>'
                          for name, width in (("phone", 390), ("desktop", 1280)))
         with tempfile.TemporaryDirectory() as tmp:
@@ -65,11 +99,4 @@ class ReviewWebTests(unittest.TestCase):
             ], capture_output=True, text=True, timeout=30, check=True)
         phone, desktop = json.loads(html.unescape(result.stdout.split("<body>")[1].split("</body>")[0]))
         self.assertEqual((phone["width"], desktop["width"]), (390, 1280))
-        for report in (phone, desktop):
-            self.assertIn("AuditGhost", report["families"])
-            self.assertEqual(report["contrastCount"], 1)
-        self.assertEqual(phone["smallCount"], 8)
-        self.assertEqual([(f["what"].split()[0], f["px"]) for f in phone["small"]],
-                         [("text#stop", 9), ("tspan#bay", 10), ("text#east", 8), ("text#dock", 8),
-                          ("text#hill", 10), ("text#pier", 9), ("text#park", 8), ("p#note", 11)])
-        self.assertEqual(desktop["smallCount"], 0)
+        return phone, desktop
