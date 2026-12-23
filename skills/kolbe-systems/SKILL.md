@@ -27,6 +27,7 @@ Build software that stays clear, fast, and changeable under load. Follow first-p
 - **Explicit error model:** Return structured errors with stable machine-readable `code`, human-readable `message`, and retryable vs non-retryable classification. Never leak stack traces or internal SQL to callers.
 - **Bounded responses:** Paginate every list endpoint with cursor pagination and an explicit max page size. Never return unbounded table scans.
 - **Zero-downtime schema changes:** Use expand-and-contract migrations (add nullable column -> backfill -> dual-write -> switch reads -> drop legacy column). Never run blocking table rewrites on live hot tables without a migration plan.
+- **Compatible contracts:** Adding an optional field is usually safe. Removing, renaming or newly requiring one needs a version or a migration.
 
 ### Determinism and release-build soundness
 - **Ban accidental iteration order in deterministic pipelines:** In compilers, build tools, serializers, proof checkers, and content-addressed pipelines, never rely on hash-table iteration order. Enforce `BTreeMap`/`BTreeSet` via `clippy.toml` `disallowed-types` (banning `std::collections::HashMap` and `HashSet` in deterministic crates) or sort keys explicitly before hashing or emitting output.

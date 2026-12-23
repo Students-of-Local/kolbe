@@ -59,6 +59,8 @@ Each saint pack owns one clean domain so no pack bloats with unrelated rules:
 5. **Parse, do not validate; deep modules behind narrow seams.** Model domain invariants in boundary types so illegal states are unrepresentable; keep pure logic in a GPU/I/O-free functional core and I/O in a thin shell; delete fake seams and one-caller wrappers; never hide release-critical checks behind `debug_assert!`.
 6. **Ultrafast by measurement & bounded resources.** Measure latency, throughput, and peak RSS on fresh processes with paired runs (`kolbe-perf/scripts/bench_gate.py`), bound every timeout/queue/retry/page size, and fail closed on untrusted inputs.
 7. **Zero-regression skill discipline & privacy hygiene.** Every skill change must beat or tie the bare baseline on paired held-out tasks (`kolbe-ai-ml/scripts/eval_gate.py`). Never commit secrets, personal paths, or private infrastructure details.
+8. **Reproduce before fixing.** Reproduce a bug before changing code. If you cannot reproduce it, report that and stop.
+9. **One change at a time.** If the fix needs two unrelated changes, split them.
 
 ## 4. Default tooling stack (LSS, LSB, LSC)
 

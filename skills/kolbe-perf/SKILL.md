@@ -6,6 +6,8 @@ description: "Ultrafast software performance engineering: profiling, algorithmic
 # Ultrafast Performance Engineering
 
 Make systems measurably faster without sacrificing correctness, readability, or reliability. Never optimize by intuition; measure first, change one lever at a time, and prove the win with a paired benchmark gate.
+For a wrong result, open [kolbe](../kolbe/SKILL.md).
+To test many variants against one metric, hop to `albertus` (`albertus-hillclimb`).
 
 ## Quick path
 
