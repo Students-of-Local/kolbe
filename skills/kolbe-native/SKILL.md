@@ -32,6 +32,7 @@ Pick the best native stack by measured cold start, idle RSS, 60/120 Hz frame pac
    - Show 1 to 3 common actions (at most one primary accent) in a detail header; move secondary and destructive actions to an overflow menu (destructive last, ending in `...`, with two-step confirmation).
    - Reserve implicit Return default-button activation for recoverable dialogs, never standing pane footers or irreversible deletes.
    - Desktop pointer: instant hover fills scoped to single clickable targets (never container rows) and single-frame row selection on pointer press. Touch platforms: select on tap release after scroll disambiguation.
+   - Touch targets: at least 44x44 pt on iOS and 48x48 dp on Android.
    - Copy: sentence case for labels and titles (title case for macOS menu bar items), one-phrase descriptions explaining what the choice *does*, zero intro paragraphs above cards, and no redundant state words next to switches.
 5. **Wire real OS accessibility and platform conventions.** Provide native accessibility trees (AccessKit / VoiceOver / UIA / AT-SPI / TalkBack), Dynamic Type or system font scaling, reduced-motion compliance, light and dark themes, keyboard navigation, command palette, and an explicit OS-differences parity test documenting every intentional platform divergence.
 6. **Run the deterministic native audit gate:**

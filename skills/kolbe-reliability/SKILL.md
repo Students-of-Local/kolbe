@@ -6,6 +6,7 @@ description: "Reliability and resilience engineering: timeouts, bounded retries 
 # Reliability and Resilience Engineering
 
 Design software that stays predictable under partial outages, slow dependencies, duplicate deliveries, restarts, and disk/network faults.
+For the normal request and response contract, open [kolbe-systems](../kolbe-systems/SKILL.md).
 
 ## Quick path
 
@@ -13,11 +14,13 @@ Design software that stays predictable under partial outages, slow dependencies,
 2. **Enforce hard bounds everywhere:**
    - **Timeouts:** Every network socket, HTTP request, DB query, lock acquisition, and subprocess MUST set an explicit connect + read/total timeout. Zero infinite waits.
    - **Retries:** Retry ONLY transient errors (network reset, 429, 502/503/504, serialization conflict) on idempotent operations, with capped attempts (default 3), exponential backoff, full jitter, and a total deadline budget. Never retry 400/401/403/404 or non-idempotent writes without an idempotency key.
+   - **Unknown outcomes:** A timeout means unknown, not failed. Look up the operation before repeating a write.
    - **Circuit breakers & bulkheads:** Trip open after consecutive dependency failures to prevent retry storms; isolate slow dependencies into separate worker/connection pools.
    - **Bounded queues & memory:** Cap queue depth, request body size, upload bytes, and concurrency. Apply explicit backpressure (HTTP 429 / 503 with `Retry-After`) instead of letting memory grow until OOM.
 3. **Protect persistent state:**
    - Write critical local files atomically (write to sibling temp file in the same directory -> `fsync` -> `os.replace`). Never truncate-and-write in place.
    - Wrap multi-row DB mutations in explicit transactions; handle lock/deadlock retries cleanly.
+   - Save the idempotency key in the same transaction as the effect.
 4. **Make failures observable:**
    - Emit structured JSON logs with `timestamp`, `level`, `service`, `request_id`/`trace_id`, `duration_ms`, and `error_code` (never log secrets or PII).
    - Expose real readiness checks that verify critical dependencies without cascading load, not fake `return 200 "ok"` stubs.
