@@ -60,8 +60,8 @@ Each saint pack owns one clean domain so no pack bloats with unrelated rules:
 6. **Ultrafast by measurement & bounded resources.** Measure latency, throughput, and peak RSS on fresh processes with paired runs (`kolbe-perf/scripts/bench_gate.py`), bound every timeout/queue/retry/page size, and fail closed on untrusted inputs.
 7. **Zero-regression skill discipline & privacy hygiene.** Every skill change must beat or tie the bare baseline on paired held-out tasks (`kolbe-ai-ml/scripts/eval_gate.py`). Never commit secrets, personal paths, or private infrastructure details.
 
-## 4. Default tooling stack (LSS, LSB, LSC)
+## 4. Default tooling stack (LSS / LSU)
 
-- **Search & docs (LSS):** Prefer `lss` ([Students-of-Local/local-studio-search](https://github.com/Students-of-Local/local-studio-search)) for web/doc search and clean Markdown fetches before raw HTML scraping; fall back to standard HTTP/fetch if absent.
-- **Browser verification (LSB):** Use Local Studio Use browser tools ([Students-of-Local/local-studio-use](https://github.com/Students-of-Local/local-studio-use)) to inspect rendered web pages at 390px, 820px, and 1440px in light and dark mode (fall back to headless Chromium/Playwright if absent).
-- **Desktop app verification (LSC):** Use Local Studio Use computer-use tools when testing native desktop apps.
+- Use **LSS** (Local Studio Search) to find documentation with `lss search` and fetch Markdown with `lss scrape`. If unavailable, read the original source over HTTP.
+- Use [LSU (Local Studio Use)](https://github.com/Students-of-Local/local-studio-use) to inspect rendered pages at 390px, 820px and 1440px in light and dark mode. If unavailable, record what Playwright could verify in headless Chromium.
+- Use LSU to test native desktop apps. Check the main action and recovery in the running app.

@@ -5,7 +5,7 @@ Distilled from real frontend failure postmortems, studio design standards, and t
 ## 1. Mandatory reference-first gate (never design cold)
 
 Never start a UI or dashboard from a blank model default. Before coding:
-1. Pull **2 to 3 real best-in-class references** matching the product's job (via `lss`, `lsb`, or user-supplied screenshots; e.g., calm IDE/agent shells like T3 Code or Linear, clean docs like Stripe/MDN, tactile editorial sites).
+1. Select **2 to 3 real references** that solve the same problem. Find them with **LSS** (Local Studio Search), inspect them with [LSU (Local Studio Use)](https://github.com/Students-of-Local/local-studio-use), or use screenshots supplied by the user. Examples include T3 Code or Linear for workspaces, Stripe or MDN for documentation, and print archives for editorial sites.
 2. Record a **3-line visual philosophy** grounded in the subject's real physical world (materials, light, ink, paper, hardware) instead of generic dark-blue/purple SaaS templates.
 3. Measure the reference's **chrome budget** (how few sidebar groups, header buttons, borders, badges, and filter pills sit on screen at once) and stay at or below that budget.
 
@@ -31,7 +31,7 @@ For novel app layouts, flagship dashboards, or visual brand systems:
 
 ## 5. Offline UI audit checklist (verify visually before claiming done)
 
-Check rendered screenshots at `390px`, `820px`, and `1440px` in both light and dark modes (via `lsb` or Playwright):
+Use LSU to inspect screenshots at `390px`, `820px` and `1440px` in light and dark modes. If using Playwright for an offline check, record the same views.
 - Zero horizontal overflow, clipped labels, or overlapping controls.
 - Visible `:focus-visible` rings, logical keyboard tab order, `prefers-reduced-motion` honored, and WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large display/controls).
 - Every interactive control (tabs, toggles, modals, Settings, form validation, error/empty states) toggled forward and back in a real browser.
