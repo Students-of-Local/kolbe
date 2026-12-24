@@ -28,6 +28,16 @@ def run_py(script: pathlib.Path, *args: str) -> subprocess.CompletedProcess[str]
 
 
 class KolbeSuiteTests(unittest.TestCase):
+    def test_local_router_targets_are_runnable_from_root(self):
+        routes = (ROOT / "SKILL.md").read_text().split("## 2.", 1)[0]
+        links = re.findall(r"\[kolbe-[^\]]+\]\(([^)]+)\)", routes)
+        checks = re.findall(r"python3 (\S+\.py)", routes)
+        self.assertGreaterEqual(len(links), 7)
+        self.assertGreaterEqual(len(checks), len(links))
+        for path in links + checks:
+            self.assertTrue((ROOT / path).resolve().is_relative_to(ROOT / "skills"), path)
+            self.assertTrue((ROOT / path).is_file(), path)
+
     def test_manifests_and_skills_present(self):
         expected_skills = [
             "kolbe",
