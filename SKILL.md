@@ -15,13 +15,13 @@ Open only the matching sub-skill and run its deterministic checker before claimi
 
 | Task | Open | Deterministic gate |
 | --- | --- | --- |
-| Fully native desktop or mobile app (macOS, Windows, Linux, iOS, Android; Rune, GPUI, SwiftUI, WinUI 3, GTK4, Compose; zero Electron/WebView wrappers) | [kolbe-native](skills/kolbe-native/SKILL.md) | `python3 skills/kolbe-native/scripts/native_audit.py <path>` |
-| Web page, site, landing page, responsive UI/UX, design tokens, SEO, Core Web Vitals, Agent-Native Web, full-stack web app | [kolbe-web](skills/kolbe-web/SKILL.md) | `python3 skills/kolbe-web/scripts/check_design.py --html site/`, `--web-lint site/ --fidelity`, `python3 skills/kolbe-web/scripts/check_lighthouse.py` |
-| Software architecture, APIs, deep modules, refactors, full-stack services, testing, code review | [kolbe-systems](skills/kolbe-systems/SKILL.md) | `python3 skills/kolbe-systems/scripts/arch_check.py <path>` |
-| Ultrafast performance, latency/throughput, profiling, memory/cache locality, SQL query plans, microbenchmarks | [kolbe-perf](skills/kolbe-perf/SKILL.md) | `python3 skills/kolbe-perf/scripts/bench_gate.py --baseline <cmd> --candidate <cmd>` |
-| Reliability, resilience, timeouts, retries/backoff, circuit breakers, idempotency, crash safety, observability | [kolbe-reliability](skills/kolbe-reliability/SKILL.md) | `python3 skills/kolbe-reliability/scripts/resilience_audit.py <path>` |
-| Security engineering, OWASP/CWE hardening, authn/authz, input validation, SSRF/SQLi/XSS/path safety, supply chain | [kolbe-security](skills/kolbe-security/SKILL.md) | `python3 skills/kolbe-security/scripts/security_audit.py <path>` |
-| AI/ML engineering, agent systems, RAG, prompt/context engineering, inference optimization, paired eval gates | [kolbe-ai-ml](skills/kolbe-ai-ml/SKILL.md) | `python3 skills/kolbe-ai-ml/scripts/eval_gate.py --results paired.json` |
+| Fully native desktop or mobile app (macOS, Windows, Linux, iOS, Android; Rune, GPUI, SwiftUI, WinUI 3, GTK4, Compose; zero Electron/WebView wrappers) | [kolbe-native](../kolbe-native/SKILL.md) | `python3 scripts/native_audit.py <path>` |
+| Web page, site, landing page, responsive UI/UX, design tokens, SEO, Core Web Vitals, Agent-Native Web, full-stack web app | [kolbe-web](../kolbe-web/SKILL.md) | `python3 scripts/check_design.py --html site/`, `--web-lint site/ --fidelity`, `python3 scripts/check_lighthouse.py` |
+| Software architecture, APIs, deep modules, refactors, full-stack services, testing, code review | [kolbe-systems](../kolbe-systems/SKILL.md) | `python3 scripts/arch_check.py <path>` |
+| Ultrafast performance, latency/throughput, profiling, memory/cache locality, SQL query plans, microbenchmarks | [kolbe-perf](../kolbe-perf/SKILL.md) | `python3 scripts/bench_gate.py --baseline <cmd> --candidate <cmd>` |
+| Reliability, resilience, timeouts, retries/backoff, circuit breakers, idempotency, crash safety, observability | [kolbe-reliability](../kolbe-reliability/SKILL.md) | `python3 scripts/resilience_audit.py <path>` |
+| Security engineering, OWASP/CWE hardening, authn/authz, input validation, SSRF/SQLi/XSS/path safety, supply chain | [kolbe-security](../kolbe-security/SKILL.md) | `python3 scripts/security_audit.py <path>` |
+| AI/ML engineering, agent systems, RAG, prompt/context engineering, inference optimization, paired eval gates | [kolbe-ai-ml](../kolbe-ai-ml/SKILL.md) | `python3 scripts/eval_gate.py --results paired.json` |
 
 ## 2. Saint domain boundaries and cross-hop protocol
 
@@ -60,8 +60,8 @@ Each saint pack owns one clean domain so no pack bloats with unrelated rules:
 6. **Ultrafast by measurement & bounded resources.** Measure latency, throughput, and peak RSS on fresh processes with paired runs (`kolbe-perf/scripts/bench_gate.py`), bound every timeout/queue/retry/page size, and fail closed on untrusted inputs.
 7. **Zero-regression skill discipline & privacy hygiene.** Every skill change must beat or tie the bare baseline on paired held-out tasks (`kolbe-ai-ml/scripts/eval_gate.py`). Never commit secrets, personal paths, or private infrastructure details.
 
-## 4. Default tooling stack (LSS, LSB, LSC)
+## 4. Default tooling stack (LSS / LSU)
 
-- **Search & docs (LSS):** Prefer `lss` ([Students-of-Local/local-studio-search](https://github.com/Students-of-Local/local-studio-search)) for web/doc search and clean Markdown fetches before raw HTML scraping; fall back to standard HTTP/fetch if absent.
-- **Browser verification (LSB):** Use Local Studio Use browser tools ([Students-of-Local/local-studio-use](https://github.com/Students-of-Local/local-studio-use)) to inspect rendered web pages at 390px, 820px, and 1440px in light and dark mode (fall back to headless Chromium/Playwright if absent).
-- **Desktop app verification (LSC):** Use Local Studio Use computer-use tools when testing native desktop apps.
+- Use **LSS** (Local Studio Search) to find documentation with `lss search` and fetch Markdown with `lss scrape`. If unavailable, read the original source over HTTP.
+- Use [LSU (Local Studio Use)](https://github.com/Students-of-Local/local-studio-use) to inspect rendered pages at 390px, 820px and 1440px in light and dark mode. If unavailable, record what Playwright could verify in headless Chromium.
+- Use LSU to test native desktop apps. Check the main action and recovery in the running app.

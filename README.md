@@ -20,12 +20,10 @@ Or clone directly for Local Studio, Codex, Cursor, Claude Code, or Antigravity:
 git clone https://github.com/Students-of-Local/kolbe.git && cd kolbe && python3 -m unittest discover -s tests -v
 ```
 
-### Default Tooling Stack (LSS / LSB / LSC)
+### Default Tooling Stack (LSS / LSU)
 
-Kolbe pairs cleanly with the open-source Students of Local tooling stack (with automatic fallbacks if not installed):
-- **LSS** ([local-studio-search](https://github.com/Students-of-Local/local-studio-search)): default search, crawl, and documentation lookup (`lss search`, `lss fetch`).
-- **LSB** ([local-studio-use](https://github.com/Students-of-Local/local-studio-use)): default live browser automation and 390/820/1440px visual UI verification.
-- **LSC** ([local-studio-use](https://github.com/Students-of-Local/local-studio-use)): default desktop computer use for native app testing.
+- Use **LSS** (Local Studio Search) to find documentation with `lss search` and read a page with `lss scrape`.
+- Use [LSU (Local Studio Use)](https://github.com/Students-of-Local/local-studio-use) to test desktop apps and check browser layouts at 390, 820 and 1440 pixels.
 
 ## Included Skills and Deterministic Checkers
 
