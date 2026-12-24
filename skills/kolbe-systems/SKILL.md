@@ -20,6 +20,10 @@ Build software that stays clear, fast, and changeable under load. Follow first-p
    ```
    Fix every `FAIL` (bare `except:`, mutable default args, missing HTTP timeouts, `eval`/`exec`, oversized god-files, circular internal imports) and inspect every `WARN`.
 
+## Challenge the passing test
+
+For callbacks, retries or cleanup, make the operation finish after a replacement takes its place. Check both the surviving value and who freed each handle. Use the [offline exercise and language probes](references/boundaries.md) to replay a seeded schedule, deliberately remove one ownership check and verify the restored version. For a formatter, cache, CI selector or durable job, use the corresponding counterexample in the same guide.
+
 ## Design standards
 
 ### APIs and state transitions
