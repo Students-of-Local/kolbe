@@ -13,7 +13,8 @@ Use each language's own name and script. A flag, IP address, time zone or accoun
 2. Otherwise use the user's explicit choice. Keep the same storage key through updates. Automatic removes
    the override. A failed write or removal affects this session only. Show the failure and let the reader retry.
    If removal fails, explain that the old setting may return after restart. A read error must never
-   overwrite the saved choice.
+   overwrite the saved choice. If storage accepted the change but reading it back failed, keep the
+   in-session language and retry the read. Another tab may already have saved a newer preference.
 3. In Automatic, try the browser's languages in order, then a complete fallback. Ignore malformed or unsupported
    links. Try the exact canonical name first. Try its specific parents, a likely script and a compatible base
    language before moving to the next preference. This example adds a likely-script check

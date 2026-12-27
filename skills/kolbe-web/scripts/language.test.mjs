@@ -264,3 +264,37 @@ test('history restoration honors a newer preference without dropping an unsaved 
   assert.equal(frozen.view().lang, 'ar');
   assert.equal(start().view().lang, 'de');
 });
+
+test('a returned write with blocked verification never replays over another tab', () => {
+  for (const value of ['fr', '']) {
+    for (const resume of ['retry', 'restore']) {
+      const { store, start } = fixture();
+      const app = start();
+      app.choose('en');
+      const get = store.getItem;
+      store.getItem = () => { throw Error('read denied'); };
+      assert.equal(app.choose(value).choice, value);
+      assert.equal(get(), value || null);
+      assert.equal(app.retry().choice, value);
+      store.setItem('test.lang', 'de');
+      store.getItem = get;
+      assert.equal(app[resume]().lang, 'de');
+      assert.equal(app.view().pending, null);
+      assert.equal(start().view().lang, 'de');
+    }
+  }
+});
+
+test('restoring an unsaved explicit choice keeps it available for a real retry', () => {
+  const { start, store } = fixture();
+  const app = start();
+  app.choose('de');
+  const put = store.setItem;
+  store.setItem = () => { throw Error('blocked'); };
+  assert.equal(app.choose('fr').pending, 'write');
+  store.setItem = put;
+  assert.equal(app.restore().choice, 'fr');
+  assert.equal(start().view().lang, 'de');
+  assert.equal(app.retry().pending, null);
+  assert.equal(start().view().lang, 'fr');
+});

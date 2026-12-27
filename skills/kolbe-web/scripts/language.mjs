@@ -52,12 +52,15 @@ export function language({
     } catch { pending = 'read'; }
   }
   function save() {
+    let store;
     try {
-      const store = storage();
+      store = storage();
       if (choice) store.setItem(key, choice);
       else store.removeItem(key);
-      pending = store.getItem(key) === (choice || null) ? null : 'write';
-    } catch { pending = 'write'; }
+    } catch { pending = 'write'; return; }
+    // The mutation returned. If verification is blocked, retry only the read.
+    try { pending = store.getItem(key) === (choice || null) ? null : 'write'; }
+    catch { pending = 'read'; }
   }
   function view() {
     const explicit = choice && { name: choice, format: choice };
