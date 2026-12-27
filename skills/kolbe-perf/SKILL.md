@@ -36,6 +36,7 @@ Make systems measurably faster without sacrificing correctness, readability, or 
 - Compile regexes, templates, and prepared SQL statements once at startup, never inside hot loops.
 
 ### Native desktop & mobile (pair with `kolbe-native`)
+- [Repeat cold mobile and desktop runs](../kolbe-web/references/delivery.md). Confirm task success after a change of screen or input. Measure real interactions separately and preserve the prior build for comparison.
 - Budget: cold start to first interactive frame `<= 500 ms` (`<= 250 ms` warm), idle desktop RSS `<= 120 MB` (zero Electron/Chromium multi-process tax), and 60/120 Hz frame pacing (`<= 16.6 ms` / `<= 8.3 ms` frame time).
 - Show the first frame immediately (CPU-first boot path while GPU pipelines warm up, deferring slow startup work to `on_ready`), never run file or network I/O on the UI/frame thread, and pass video/camera buffers via zero-copy OS surfaces (`IOSurface`, D3D shared textures, `dmabuf`, `AHardwareBuffer`).
 

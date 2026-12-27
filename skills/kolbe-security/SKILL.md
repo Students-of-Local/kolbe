@@ -31,9 +31,7 @@ Build systems that fail closed, enforce least privilege, and neutralize injectio
 
 ## Post-quantum cryptography (NIST FIPS 203 / 204 / 205)
 
-- **Key exchange and encrypted envelopes:** Enable hybrid PQ KEM (`X25519MLKEM768` / `ML-KEM-768` FIPS 203 + X25519) on TLS 1.3 endpoints and encrypted payloads to stop harvest-now-decrypt-later (HNDL) attacks.
-- **Signatures and long-lived trust roots:** Pair `ML-DSA-65` (FIPS 204) or `SLH-DSA` (FIPS 205) with Ed25519 for software updates, release manifests, and long-lived root keys; carry explicit algorithm IDs in headers/manifests for crypto agility.
-- **Vetted implementations only:** Use audited libraries (`rustls`/aws-lc-rs, OpenSSL 3.5+, BoringSSL, liboqs) and never roll custom primitives.
+[Inventory trust boundaries and test negotiated transport](references/transport.md). Keep key establishment, authentication, stored data and release signatures separate. Use platform-supported protocols. Require successful controls and explicit legacy policy before claiming compatibility.
 
 ## Explicit Trusted Computing Base (TCB) and FFI boundaries
 

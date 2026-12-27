@@ -163,7 +163,7 @@ Give one distinctive image or typographic idea the space left over. On narrow sc
 before hiding useful data. Test keyboard navigation, zoom, search to detail and Back. Keep filters and scroll position.
 Cache fingerprinted assets and defer scripts that the first interaction does not need.
 
-Run installed Lighthouse against the served production build. Set URL to the page under test and use fresh report paths.
+For release evidence, [exercise orientation, hinges, constrained clients, input recovery and three cold pairs](references/delivery.md). For a quick diagnostic run installed Lighthouse against the served production build. Set URL to the page under test and use fresh report paths.
 
 ```sh
 lighthouse "$URL" --chrome-flags=--headless --output=json --output-path=mobile.json &&
