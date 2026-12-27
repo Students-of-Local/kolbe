@@ -14,13 +14,13 @@ export function match(preferences, supported) {
     const { language, baseName } = locale;
     const { script } = locale.maximize();
     const parts = baseName.split('-');
-    const candidates = [];
-    while (parts.length > 1) {
-      candidates.push(parts.join('-'));
+    const candidates = [baseName];
+    while (parts.length > 2) {
       parts.pop();
+      candidates.push(parts.join('-'));
     }
-    if (script) candidates.push(language + '-' + script);
-    candidates.push(language);
+    if (script && !locale.script) candidates.push(language + '-' + script);
+    if (baseName !== language) candidates.push(language);
     for (const name of candidates) {
       if (Object.hasOwn(supported, name) && new Intl.Locale(name).maximize().script === script)
         return { name, format: locale.toString() };

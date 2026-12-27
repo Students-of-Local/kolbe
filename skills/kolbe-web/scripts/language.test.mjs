@@ -29,6 +29,20 @@ test('ordered preferences retain regional formats, skip malformed tags and respe
   assert.equal(match(['constructor', 'toString', '__proto__'], supported), null);
 });
 
+test('an exact catalog outranks an inferred script even when that script is unavailable', () => {
+  const { options } = fixture();
+  options.supported = { ...supported, 'zh-Hans': 'ltr', 'sr-Latn': 'ltr', sr: 'ltr' };
+  options.catalogs['zh-Hans'] = {};
+  options.preferences = () => ['zh'];
+  const app = language(options);
+  assert.equal(app.view().lang, 'zh');
+  const direct = app.navigate('ZH-u-nu-hanidec');
+  assert.deepEqual([direct.lang, direct.format, direct.missing], ['zh', 'zh-u-nu-hanidec', false]);
+  assert.equal(match(['sr-Latn-RS'], options.supported).name, 'sr-Latn');
+  assert.equal(match(['sr-Cyrl-RS'], options.supported).name, 'sr');
+  assert.equal(match(['en'], { 'en-Latn': 'ltr' }).name, 'en-Latn');
+});
+
 test('link applies to this navigation only and never overwrites a choice', () => {
   const { start, options, store } = fixture();
   const app = start();
@@ -102,4 +116,101 @@ test('blocked reads and writes retry separately and never undo a newer selection
   options.storage = () => store;
   assert.equal(other.retry().pending, null);
   assert.equal(start().view().lang, 'fr');
+});
+
+// Opt in with an existing Playwright installation. Only the guide and its module are served in memory.
+test('browser keeps the edit and lets a reader persist any link choice', {
+  skip: !process.env.KOLBE_PLAYWRIGHT && 'Set KOLBE_PLAYWRIGHT to run the Chromium exercise',
+}, async t => {
+  const { createRequire } = await import('node:module');
+  const { readFile } = await import('node:fs/promises');
+  const { chromium } = createRequire(import.meta.url)(process.env.KOLBE_PLAYWRIGHT);
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN,
+    args: ['--disable-extensions', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND'] });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'en-CA', viewport: { width: 240, height: 480 }, serviceWorkers: 'block' });
+  page.setDefaultTimeout(4000);
+  const source = file => readFile(new URL(file, import.meta.url), 'utf8');
+  const html = (await source('../references/language.md')).split('```html\n')[1].split('\n```')[0];
+  const module = await source('language.mjs');
+  const base = 'https://example.invalid';
+  const path = base + '/order?item=a%2Fb&item=9#notes';
+  const link = path.replace('?', '?lang=de&');
+  await page.route('**/*', route => {
+    const url = route.request().url();
+    if (url === base + '/language.mjs') return route.fulfill({ contentType: 'text/javascript', body: module });
+    if ([path, link].some(address => url === address.split('#')[0]))
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html });
+    return route.abort();
+  });
+  const picker = page.locator('#picker'), notes = page.locator('#notes'), status = page.getByRole('status');
+  const saved = () => page.evaluate(() => localStorage.getItem('orders.language'));
+  await page.goto(path);
+  await picker.press('f');
+  assert.equal(await saved(), 'fr');
+  await page.goto(link);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'de');
+  assert.equal(await saved(), 'fr');
+  await picker.press('d');
+  assert.equal(await saved(), 'de');
+  await page.goto(path);
+  assert.equal(await picker.inputValue(), 'de');
+  await picker.selectOption({ value: '' });
+  await notes.pressSequentially('Keep 12');
+  await notes.press('Shift+ArrowLeft');
+  const edit = () => page.evaluate(() => {
+    const field = document.getElementById('notes');
+    return [field.value, field.selectionStart, field.selectionEnd, document.activeElement.id,
+      location.href, document.documentElement.scrollWidth <= innerWidth];
+  });
+  const expected = ['Keep 12', 6, 7, 'notes', path, true];
+  assert.deepEqual(await edit(), expected);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'languages', { value: ['ar-EG'] });
+    dispatchEvent(new Event('languagechange'));
+  });
+  assert.deepEqual(await edit(), expected);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'ar');
+  assert.equal(await notes.evaluate(() => getComputedStyle(document.body).direction), 'rtl');
+  const formatted = options => new Intl.NumberFormat('ar-EG', options);
+  assert.equal(await page.locator('#weight').textContent(), formatted({ style: 'unit', unit: 'kilogram' }).format(2.5));
+  assert.equal(await page.locator('#price').textContent(),
+    formatted({ style: 'currency', currency: 'CAD', currencyDisplay: 'code' }).format(19.95));
+
+  for (const [method, value, previous, warning] of [
+    ['setItem', 'fr', null, 'Choix non enregistré. Réessayez pour le conserver.'],
+    ['removeItem', '', 'fr', 'الوضع التلقائي مؤقت. قد تعود اللغة السابقة عند إعادة التشغيل. أعد المحاولة لحفظ اختيارك.'],
+  ]) {
+    await page.evaluate(name => {
+      const original = Storage.prototype[name];
+      Storage.prototype[name] = () => {
+        Storage.prototype[name] = original;
+        throw new Error('Storage denied');
+      };
+    }, method);
+    await picker.selectOption({ value });
+    assert.equal(await status.textContent(), warning);
+    assert.equal(await saved(), previous);
+    assert.deepEqual(await edit(), expected);
+    await page.getByRole('button').press('Enter');
+    assert.equal(await saved(), value || null);
+    assert.equal(await status.textContent(), '');
+    assert.ok(await page.getByRole('button').isHidden());
+    assert.deepEqual(await edit(), ['Keep 12', 6, 7, 'picker', path, true]);
+    await notes.focus();
+  }
+
+  // A renderer can preserve the visible string and still destroy an active edit.
+  assert.deepEqual(await edit(), expected);
+  await page.evaluate(() => {
+    addEventListener('languagechange', () => {
+      const field = document.querySelector('textarea');
+      field.replaceWith(field.cloneNode(true));
+    }, { once: true });
+    dispatchEvent(new Event('languagechange'));
+  });
+  const broken = await edit();
+  assert.equal(broken[0], expected[0]);
+  assert.notEqual(broken[3], 'notes');
+  assert.throws(() => assert.deepEqual(broken, expected), assert.AssertionError);
 });

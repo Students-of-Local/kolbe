@@ -8,12 +8,15 @@ Use each language's own name and script. A flag, IP address, time zone or accoun
 
 1. A supported language in a direct link wins for that visit. Opening a German link with French saved shows
    German. The next unlocalized page and its restart show French. Reloading the German link requests German again.
-   An explicit change while viewing the link takes effect immediately without rewriting the URL.
+   Give the link its own temporary entry in the switch. Choosing any language, even the displayed one,
+   replaces that entry and saves the choice without rewriting the URL.
 2. Otherwise use the user's explicit choice. Keep the same storage key through updates. Automatic removes
    the override. A failed write or removal affects this session only. Show the failure and let the reader retry.
-   A read error must never overwrite the saved choice.
+   If removal fails, explain that the old setting may return after restart. A read error must never
+   overwrite the saved choice.
 3. In Automatic, try the browser's languages in order, then a complete fallback. Ignore malformed or unsupported
-   links. Match canonical tags and parents before the next preference. This example adds a likely-script check
+   links. Try the exact canonical name first. Try its specific parents, a likely script and a compatible base
+   language before moving to the next preference. This example adds a likely-script check
    to [RFC 4647 lookup](https://www.rfc-editor.org/rfc/rfc4647#section-3.4) with
    [Intl.Locale](https://tc39.es/ecma402/#sec-Intl.Locale.prototype.maximize). Offer explicit script catalogs
    where necessary. For example, zh-TW can use zh-Hant. Do not silently substitute zh-Hans or a sibling region.
@@ -27,11 +30,17 @@ redirect loop. Avoid logging the preference list. See [W3C language negotiation]
 
 ## Try the browser reference
 
-Run `node --test skills/kolbe-web/scripts/language.test.mjs` at the repository root. Copy
+Run `node --test skills/kolbe-web/scripts/language.test.mjs` at the repository root. For the optional
+offline browser test, set `KOLBE_PLAYWRIGHT` to an existing Playwright module name or absolute path and
+`CHROME_BIN` to the executable if using an existing Chromium build. Rerun the same command.
+It loads the example below in memory, exercises keyboard input and simulates storage failures.
+
+For a manual trial, copy
 [language.mjs](../scripts/language.mjs) and the following `index.html` into one empty directory.
 Serve it locally with `python3 -m http.server 8000 --bind 127.0.0.1` from that directory.
 Open `http://127.0.0.1:8000/?order=7#notes`. Choose Français, visit `/?lang=de&order=7#notes`,
-then return to the first URL. No service or translation account is needed. The sample copy needs fluent review.
+then return to the first URL. Repeat, this time choosing Deutsch on the German page. Check which
+language survives each return. No translation account is needed. The sample copy needs fluent review.
 
 ```html
 <!doctype html>
@@ -39,6 +48,13 @@ then return to the first URL. No service or translation account is needed. The s
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Notes</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; margin: 1rem; max-inline-size: 32rem; }
+  button, select, textarea { box-sizing: border-box; font: inherit; max-inline-size: 100%; }
+  button, select { min-block-size: 2.5em; padding-inline: .4em; }
+  select, textarea { display: block; inline-size: 100%; }
+  textarea { min-block-size: 6em; }
+</style>
 <label><span id="language">Language</span>
   <select id="picker">
     <option value="">Automatic</option>
@@ -46,6 +62,7 @@ then return to the first URL. No service or translation account is needed. The s
     <option value="fr" lang="fr">Français</option>
     <option value="de" lang="de">Deutsch</option>
     <option value="ar" lang="ar" dir="rtl">العربية</option>
+    <option id="visit" value=":visit" disabled hidden></option>
     <option id="retired" disabled hidden></option>
   </select>
 </label>
@@ -58,13 +75,21 @@ then return to the first URL. No service or translation account is needed. The s
 import { language } from '/language.mjs';
 const el = id => document.getElementById(id);
 const picker = el('picker'), retry = el('retry'), retired = el('retired');
-const fields = ['language', 'auto', 'caption', 'retry', 'missing', 'read', 'write'];
+const fields = ['language', 'auto', 'caption', 'retry', 'visit', 'missing', 'read', 'write', 'remove'];
 const row = (...values) => Object.fromEntries(fields.map((k, i) => [k, values[i]]));
 const catalogs = {
-  en: row('Language', 'Automatic', 'Notes', 'Retry', 'Language unavailable.', 'Cannot read preference.', 'Change not saved.'),
-  fr: row('Langue', 'Automatique', 'Notes', 'Réessayer', 'Langue indisponible.', 'Préférence illisible.', 'Choix non enregistré.'),
-  de: row('Sprache', 'Automatisch', 'Notizen', 'Erneut versuchen', 'Sprache nicht verfügbar.', 'Einstellung nicht lesbar.', 'Auswahl nicht gespeichert.'),
-  ar: row('اللغة', 'تلقائي', 'ملاحظات', 'حاول مجددًا', 'اللغة غير متاحة.', 'تعذرت قراءة التفضيل.', 'لم يُحفظ التغيير.'),
+  en: row('Language', 'Automatic', 'Notes', 'Retry', 'English for this link',
+    'Language unavailable.', 'Cannot read preference.', 'Choice not saved. Retry to keep it.',
+    'Automatic is temporary. Your old choice may return on restart. Retry to save.'),
+  fr: row('Langue', 'Automatique', 'Notes', 'Réessayer', 'Français pour ce lien',
+    'Langue indisponible.', 'Préférence illisible.', 'Choix non enregistré. Réessayez pour le conserver.',
+    'Mode automatique temporaire. Votre ancien choix peut revenir au redémarrage. Réessayez pour enregistrer.'),
+  de: row('Sprache', 'Automatisch', 'Notizen', 'Erneut versuchen', 'Deutsch (nur hier)',
+    'Sprache nicht verfügbar.', 'Einstellung nicht lesbar.', 'Auswahl nicht gespeichert. Versuchen Sie es erneut.',
+    'Automatisch gilt nur vorübergehend. Nach dem Neustart kann die alte Auswahl zurückkehren. Bitte erneut versuchen.'),
+  ar: row('اللغة', 'تلقائي', 'ملاحظات', 'حاول مجددًا', 'العربية لهذا الرابط',
+    'اللغة غير متاحة.', 'تعذرت قراءة التفضيل.', 'لم يُحفظ اختيارك. أعد المحاولة لحفظه.',
+    'الوضع التلقائي مؤقت. قد تعود اللغة السابقة عند إعادة التشغيل. أعد المحاولة لحفظ اختيارك.'),
 };
 const app = language({ supported: { en: 'ltr', fr: 'ltr', de: 'ltr', ar: 'rtl' },
   key: 'orders.language', catalogs, fields, fallback: 'en' });
@@ -76,8 +101,12 @@ function render({ lang, dir, text, format, choice, link, missing, pending }) {
   picker.options[0].textContent = text.auto;
   retired.value = retired.textContent = choice;
   retired.hidden = !choice || [...picker.options].some(o => o !== retired && o.value === choice);
-  picker.value = link || choice;
-  el('status').textContent = [missing && text.missing, pending && text[pending]].filter(Boolean).join(' ');
+  const visit = el('visit');
+  visit.hidden = !link;
+  visit.textContent = text.visit;
+  picker.value = link ? visit.value : choice;
+  const issue = pending === 'write' && !choice ? 'remove' : pending;
+  el('status').textContent = [missing && text.missing, issue && text[issue]].filter(Boolean).join(' ');
   if (!missing && !pending && document.activeElement === retry) picker.focus();
   retry.hidden = !missing && !pending;
   const amount = options => new Intl.NumberFormat(format, options);
