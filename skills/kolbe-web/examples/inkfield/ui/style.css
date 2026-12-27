@@ -3,7 +3,7 @@
 :root {--ink:#102e2d; --paper:#f8f5ed; --accent:#a5381f; --rule:#b4bcb0}
 body {margin:auto; background:var(--paper); color:var(--ink); width:min(1120px,90%); font:17px/1.45 "Helvetica Neue",Arial,sans-serif}
 header, nav, header strong, label, .kicker, button {display:flex; align-items:center}
-header {justify-content:space-between; padding:17px 0; border-bottom:1px solid var(--ink)}
+header {justify-content:space-between; flex-wrap:wrap; column-gap:12px; padding:17px 0; border-bottom:1px solid var(--ink)}
 header strong {gap:7px; font-size:24px; font-weight:900; letter-spacing:-1.3px}
 a {display:inline-flex; align-items:center; color:inherit; min-height:44px; text-underline-offset:4px}
 nav {gap:16px; font-size:14px; direction:ltr}
@@ -19,7 +19,10 @@ h1 {font:normal clamp(74px,8vw,110px)/.89 "Times New Roman",serif; letter-spacin
 [dir=rtl] h1 {text-align:right}
 #intro {max-width:39ch; text-wrap:pretty}
 form, section {margin-top:30px; min-height:244px}
+#fallback p + p {margin-top:8px}
+#fallback a {font-weight:600}
 fieldset {border:0; min-width:0}
+label, button, a, h2, #status {scroll-margin-block:6px}
 legend {font-weight:600; font-size:15px; margin-bottom:8px}
 label {min-height:54px; gap:12px; cursor:pointer; border-top:1px solid var(--rule); padding:8px 10px; font-weight:500}
 label:last-child {border-bottom:1px solid var(--rule)}
@@ -43,6 +46,7 @@ h2 {font:normal 38px/1.2 Georgia,serif; letter-spacing:-1px}
 #cancel {margin-top:8px; justify-content:center; background:none; border:1px solid; color:var(--ink)}
 #cancel:hover {color:var(--accent)}
 #status:not(:empty), #signin {margin-top:18px; color:var(--accent)}
+#dates #status:not(:empty) {margin:8px 0 10px}
 [hidden] {display:none}
 @media (prefers-reduced-motion:no-preference) {
   img, section {animation:reveal .42s ease-out both}
@@ -77,4 +81,27 @@ h2 {font:normal 38px/1.2 Georgia,serif; letter-spacing:-1px}
   header svg {width:20px}
   nav {gap:2px}
   label, bdi {font-size:13px}
+}
+/* Size the two panes from the browser's geometry. Keep reading order in the DOM. */
+@media (horizontal-viewport-segments: 2) {
+  body {width:auto; max-width:none}
+  header, main {
+    display:grid; direction:ltr;
+    grid-template-columns:env(viewport-segment-width 0 0) env(viewport-segment-width 1 0);
+    column-gap:calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0))
+  }
+  header > *, main > * {width:90%; min-width:0; margin-inline:auto}
+  nav {justify-content:flex-end; flex-wrap:wrap}
+  article {overflow-wrap:anywhere}
+  [dir=rtl] article {direction:rtl}
+  h1 {font-size:clamp(42px,7vw,90px)}
+}
+@media (vertical-viewport-segments: 2) {
+  body {
+    display:grid; height:100dvh;
+    grid-template-rows:auto minmax(0,1fr) calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0)) env(viewport-segment-height 0 1)
+  }
+  main {display:contents}
+  img {height:100%; min-height:0; object-fit:cover; margin:0}
+  article {grid-row:4; padding:14px 8px; overflow:auto}
 }
