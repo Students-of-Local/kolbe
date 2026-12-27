@@ -20,6 +20,7 @@ export const copy = {
     cancel: 'Cancel reservation',
     checkout: 'Pay workshop fee',
     retry: 'Try again',
+    fallback: 'To check availability or manage a reservation, enable JavaScript and reload this page.',
     cookies: 'Enable cookies and check your reservation again.',
     full: 'That date is full. Choose another date.',
     loading: 'Checking your reservation…',
@@ -53,6 +54,7 @@ export const copy = {
     cancel: 'Cancelar reserva',
     checkout: 'Pagar el taller (en inglés)',
     retry: 'Volver a intentarlo',
+    fallback: 'Para consultar plazas o gestionar una reserva, activa JavaScript y vuelve a cargar esta página.',
     cookies: 'Activa las cookies y vuelve a consultar tu reserva.',
     full: 'Esa fecha está completa. Elige otra.',
     loading: 'Consultando tu reserva…',
@@ -89,6 +91,7 @@ export const copy = {
     cancel: 'إلغاء الحجز',
     checkout: 'ادفع رسوم الورشة (بالإنجليزية)',
     retry: 'حاول مجدداً',
+    fallback: 'للتحقق من توفر المقاعد أو إدارة حجز، فعّل JavaScript وأعد تحميل الصفحة.',
     cookies: 'فعّل ملفات تعريف الارتباط وتحقق من حجزك مجددًا.',
     full: 'هذا الموعد مكتمل. اختر تاريخًا آخر.',
     loading: 'جارٍ التحقق من الحجز…',
@@ -130,15 +133,32 @@ export function when(lang, day) {
   ];
 }
 
+// Only an authoritative empty read for the same account can resolve a lost cancellation.
+export function bookingView({ booking, paymentState = null }, owner, cancelFor, days) {
+  const reserved = Array.from(days).find((day) => day.value === booking?.day);
+  if (!owner || (booking === null ? paymentState !== null : !booking?.id || !reserved)) throw Error();
+  if (![null, 'open', 'pending', 'paid', 'failed', 'expired'].includes(paymentState)) throw Error();
+  return { reserved, paymentState, removed: booking === null && owner === cancelFor };
+}
+
+// Arrow keys on a radio, edits, shortcuts and activation belong to the browser.
+export function direction(event, controls) {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
+      event.metaKey || event.shiftKey || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+  const from = event.target;
+  if (from.isContentEditable || !['body', 'h2', 'button', 'a'].includes(from.localName)) return;
+  const step = event.key === 'ArrowDown' ? 1 : -1;
+  const index = controls.indexOf(from);
+  if (index >= 0) return controls[index + step];
+  if (from.localName === 'body' || from.localName === 'h2')
+    return step > 0 ? controls.find((node) => node.closest('main')) : controls[0];
+}
+
 if (typeof document !== 'undefined') {
   const $ = (selector) => document.querySelector(selector);
   const lang = localeFor(location.pathname);
   const price = money(lang, 8500);
   const t = (key) => translate(lang, key, { price });
-  document.documentElement.lang = lang;
-  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-  $('#poster').alt = t('poster');
-  $('#languages').setAttribute('aria-label', t('languages'));
   $('#languages [lang=' + lang + ']').setAttribute('aria-current', 'page');
   for (const node of document.querySelectorAll('[data-copy]')) node.textContent = t(node.dataset.copy);
   const days = document.querySelectorAll('[name=day]');
@@ -151,10 +171,51 @@ if (typeof document !== 'undefined') {
   }
   $('#cost').textContent = t('cost');
   const form = $('form'),
+    dates = $('#dates'),
     saved = $('#confirmation'),
     status = $('#status');
-  const focus = (node) => node.focus({ preventScroll: true });
-  let account;
+  // The styled label is the visible target for a one-pixel radio.
+  function reveal(node) {
+    if (!node || node === document.body || !node.getClientRects().length) return;
+    const nearest = { block: 'nearest', inline: 'nearest' };
+    if (status.textContent && node.closest('article')) status.scrollIntoView(nearest);
+    (node.labels?.[0] ?? node).scrollIntoView(nearest);
+  }
+  function focus(node) {
+    node.focus({ preventScroll: true });
+    reveal(node);
+  }
+  // Keep the live message next to the visible choice, even in a short pane.
+  function dateNotice(message) {
+    const day = $('[name=day]:checked');
+    day.before(status);
+    day.setAttribute('aria-describedby', status.id);
+    status.textContent = t(message);
+    focus(day);
+  }
+  function clearNotice() {
+    if (status.parentElement !== dates) return;
+    dates.querySelector('[aria-describedby]')?.removeAttribute('aria-describedby');
+    status.textContent = '';
+    saved.after(status);
+  }
+  dates.addEventListener('change', clearNotice);
+  document.addEventListener('keydown', (event) => {
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    const controls = [...document.querySelectorAll('a[href], button:enabled, input:enabled:checked')]
+      .filter((node) => node.getClientRects().length);
+    const next = direction(event, controls);
+    if (!next) return;
+    event.preventDefault();
+    focus(next);
+  });
+  const reflow = () => requestAnimationFrame(() => reveal(document.activeElement));
+  // Tab and native radio arrows scroll the input before its visible label.
+  dates.addEventListener('focusin', reflow);
+  window.addEventListener('resize', reflow);
+  for (const axis of ['horizontal', 'vertical'])
+    matchMedia('(' + axis + '-viewport-segments: 2)').addEventListener?.('change', reflow);
+  let account, cancelFor;
   // Serialize cookie establishment with changes from other tabs of this origin.
   function refresh(...args) {
     const work = () => reconcile(...args);
@@ -162,13 +223,16 @@ if (typeof document !== 'undefined') {
   }
   async function reconcile(method = 'GET', payload) {
     const retrying = !$('#retry').hidden || !$('#check').hidden;
+    clearNotice();
     $('#retry').hidden = $('#check').hidden = true;
-    $('#dates').disabled = $('#reserve').disabled = $('#cancel').disabled = true;
+    dates.disabled = $('#reserve').disabled = $('#cancel').disabled = true;
     $('#checkout').hidden = true;
     saved.hidden = true;
     status.textContent = t(payload ? 'saving' : 'loading');
+    if (payload || retrying) focus(status);
     try {
       if ($('script[src="/account.js"]') && !(await window.inkfieldAccount)) throw Error();
+      if (method === 'DELETE') cancelFor = account;
       const response = await fetch('/api/booking', {
         method,
         signal: AbortSignal.timeout(10000),
@@ -180,7 +244,8 @@ if (typeof document !== 'undefined') {
         body: JSON.stringify(payload),
       });
       if (response.status === 412) return location.reload();
-      if (response.ok) account = response.headers.get('X-Inkfield-Account');
+      // A refused write is final. A failed recovery read still leaves the write unknown.
+      if (method === 'DELETE' && response.status >= 400 && response.status < 500) cancelFor = undefined;
       if (response.status === 403 && (await response.text()) === 'cookies') {
         status.textContent = t('cookies');
         $('#retry').hidden = false;
@@ -195,31 +260,34 @@ if (typeof document !== 'undefined') {
         return;
       }
       if (response.status === 409 && method === 'POST' && (await response.text()) === 'full') {
-        $('#dates').disabled = $('#reserve').disabled = false;
-        status.textContent = t('full');
-        focus($('[name=day]:checked'));
+        dates.disabled = $('#reserve').disabled = false;
+        dateNotice('full');
         return;
       }
       if (!response.ok) throw Error();
-      const { booking, checkout, signedIn, paymentState = null } = await response.json();
-      if (booking !== null && (!booking?.id || !Array.from(days).some((d) => d.value === booking.day)))
-        throw Error();
+      const result = await response.json();
+      const { booking, checkout, signedIn } = result;
+      const owner = response.headers.get('X-Inkfield-Account');
+      const { reserved, paymentState, removed } = bookingView(result, owner, cancelFor, days);
+      account = owner;
+      cancelFor = undefined;
       $('#signout').hidden = signedIn !== true;
       form.hidden = !!booking;
       saved.hidden = !booking;
       if (booking) {
+        reserved.checked = true;
         $('#checkout').href = '/checkout?id=' + encodeURIComponent(booking.id);
         $('#summary').textContent = when(lang, booking.day).join(' · ');
         $('#calendar').href = '/api/booking/' + encodeURIComponent(booking.id) + '/calendar.ics';
-        if (![null, 'open', 'pending', 'paid', 'failed', 'expired'].includes(paymentState)) throw Error();
         $('#payment').textContent = t(paymentState ?? 'payment');
         $('#check').hidden = !['open', 'pending'].includes(paymentState);
         $('#cancel').hidden = !$('#check').hidden || paymentState === 'paid';
         $('#checkout').hidden = checkout !== true || ['pending', 'paid'].includes(paymentState);
         $('#cancel').onclick = () => refresh('DELETE', { id: booking.id });
       }
-      $('#dates').disabled = $('#reserve').disabled = $('#cancel').disabled = false;
-      status.textContent = method === 'DELETE' ? t('removed') : '';
+      dates.disabled = $('#reserve').disabled = $('#cancel').disabled = false;
+      if (removed) return dateNotice('removed');
+      status.textContent = '';
       if (payload || retrying) focus(booking ? $('h2') : $('[name=day]:checked'));
     } catch {
       status.textContent = t('failure');
@@ -236,5 +304,6 @@ if (typeof document !== 'undefined') {
     if ($('script[src="/account.js"]') && !(await window.inkfieldAccount)) return location.reload();
     refresh();
   };
+  $('#fallback').hidden = true;
   refresh();
 }

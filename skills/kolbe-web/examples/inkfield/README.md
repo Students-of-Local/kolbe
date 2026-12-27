@@ -4,7 +4,7 @@
 Use a plain site for static content. Use this small app when the visitor needs to change something that must survive a reload. Copy this directory into a new project outside the installed skills. Node 24 runs the example without packages.
 
 ```sh
-node --test booking.test.mjs i18n.test.mjs providers/providers.test.mjs
+node --test *.test.mjs providers/*.test.mjs
 node server.mjs
 ```
 
@@ -15,6 +15,18 @@ The server trusts a verified session or, for local guests, possession of a rando
 One visitor can reserve one place. A single database transaction protects the final seat. A repeated request for that date returns the existing booking. A lost response calls for a fresh read before another write. The [SQLite API](https://nodejs.org/api/sqlite.html) is synchronous. Keep transactions short and never wait for the network inside one. For multiple hosts move the reservation transaction and uniqueness checks to shared storage. Keep owner checks on reads, writes and exports.
 
 The [iCalendar file](https://www.rfc-editor.org/rfc/rfc5545.html) uses a stable identifier and UTC. It is a snapshot. Canceling here cannot remove a downloaded event. Verify the date and time in the destination calendar before promising compatibility.
+
+## Check access before publishing
+
+Without the booking script, each language route shows the workshop, dates in UTC, fee and a link to reload. A seat requires a working script and a successful reservation. Test with scripting disabled and with the module request blocked. Neither page should show a working form or claim a reservation.
+
+Use Tab and Shift+Tab, then test just the direction pad and Enter. From the page, Down reaches the selected date. Use the radio group's arrow keys to choose another date, then Enter to reserve. From the confirmation, Down moves through available actions. Verify the focus indicator after a failed save, retry and cancellation. Check that directional keys alone never submit.
+
+Turn a narrow cover display sideways, unfold it, then resize into split view during a save. The selected date and pending state should survive and produce one booking. When the browser exposes two segments, verify the hinge clears controls and text. Check actual hardware before claiming support for a specific phone or TV remote.
+
+For a local browser check, point `INKFIELD_CHROME` at an installed Chromium executable. If Node cannot resolve an existing `puppeteer-core` package, set `INKFIELD_PUPPETEER` to its absolute directory. Run `node --test access.test.mjs`. Without the browser flag only the portable checks run.
+
+The browser test uses a temporary profile and a loopback database. It checks the visible focus outline and message in each language at 240 by 180 CSS pixels, fills one date, drops a successful save response and delays both kinds of recovery during resize. It uses an in-memory pending order and never contacts a payment service. It also drops a committed cancellation and interrupts the recovery reads. Only a confirmed empty result from the same guest should announce that cancellation. A stale receipt or refused cancellation should recover the current booking. Check both side-by-side and stacked screens for clipped focus outlines. The test reports unsupported segment simulation separately for each orientation.
 
 ## Choose the smallest integration that finishes the job
 
