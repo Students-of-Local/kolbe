@@ -20,6 +20,13 @@ Pick the best native stack by measured cold start, idle RSS, 60/120 Hz frame pac
    - **Android:** Kotlin + Jetpack Compose
 3. **Legacy web-in-shell maintenance only:** Only when explicitly maintaining an existing Electron or Tauri repository, pass `--allow-legacy-shell` to `scripts/native_audit.py`. Keep OS menus, titlebar overlay/drag regions, platform shortcuts, and native context menus working, avoid expanding web-shell surface area, and plan a clean native migration rather than building new apps on the shell.
 
+## Language changes
+
+Follow the system or per-app language until the user chooses another. Use platform resources and
+[the language checks](../kolbe-web/references/language.md#native-software) on each supported OS.
+Test a switch mid-edit, recreation, upgrade and return to Automatic. Verify the same document,
+selection, keyboard focus, quantity and currency with a fluent reader before release.
+
 ## Quick path
 
 1. **Grill the frontier and lock budgets.** Confirm target OS(es), input methods (pointer, keyboard, touch), and hard resource budgets before writing code:
