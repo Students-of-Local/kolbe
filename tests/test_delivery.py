@@ -15,6 +15,14 @@ api = runpy.run_path(str(CLI))
 check = api["check"]
 NOW = datetime(2030, 4, 5, 12, 0, tzinfo=timezone.utc)
 URL = "https://example.com/store/"
+# Resolved audit metadata from both releases. Every other weighted check is binary.
+MODES = {
+    **dict.fromkeys(("first-contentful-paint", "largest-contentful-paint", "speed-index",
+                     "cumulative-layout-shift", "total-blocking-time"), "numeric"),
+    **dict.fromkeys(("bypass", "duplicate-id-aria", "form-field-multiple-labels",
+                     "th-has-data-cells", "video-caption"), "informative"),
+    "viewport": "metricSavings",
+}
 
 
 def stamp(delta):
@@ -40,7 +48,7 @@ def report(i, version="13.0.1"):
         refs = []
         categories[name] = dict(score=api["scores"][name], auditRefs=refs)
         for key, weight in weights.items():
-            mode = api["scored_mode"](name, key) if weight else "notApplicable"
+            mode = MODES.get(key, "binary") if weight else "notApplicable"
             refs.append(dict(id=key, weight=0 if mode == "informative" else weight))
             if weight:
                 audits[key] = dict(id=key, score=1, scoreDisplayMode=mode)
@@ -51,6 +59,12 @@ def report(i, version="13.0.1"):
     return dict(lighthouseVersion=version, environment=env, gatherMode="navigation",
                 runWarnings=[], fetchTime=stamp(i-6), configSettings=cfg, requestedUrl=URL, finalUrl=URL,
                 finalDisplayedUrl=URL, categories=categories, audits=audits)
+
+
+def fresh(count=6):
+    now = datetime.now(timezone.utc)
+    return [dict(report(i), fetchTime=(now-timedelta(seconds=count-i)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+            for i in range(count)]
 
 
 class Delivery(unittest.TestCase):
@@ -187,6 +201,23 @@ class Delivery(unittest.TestCase):
             rows = [dict(report(i), lighthouseVersion=version) for i in range(6)]
             self.assertRaises(ValueError, self.series, rows)
 
+    def test_stock_modes(self):
+        # Hash the resolved, nominally weighted IDs and audit.meta.scoreDisplayMode
+        # for each category, including audits later excluded from the denominator.
+        for version, digest in (
+            ("13.0.1", "fcbf80de778418c8ba530d94d4057e4dad79b67312a5eddcd8466e8c587056bc"),
+            ("12.6.1", "c4f596b2999b8865ce46816833ba061cd82376c29a6ddcebe5e0d9672d66daf2"),
+        ):
+            rows = [report(i, version) for i in range(6)]
+            audits = rows[0]["audits"]
+            modes = {name: {key: audits[key]["scoreDisplayMode"] for key, weight in refs.items() if weight}
+                     for name, refs in api["stock_profile"](version).items()}
+            text = json.dumps(modes, sort_keys=True, separators=(",", ":"))
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), digest)
+            self.assertFalse(self.series(rows))
+            rows[0]["audits"]["charset"]["scoreDisplayMode"] = "numeric"
+            self.assertRaises(ValueError, self.series, rows)
+
     def test_score_modes_and_exemptions(self):
         rows = list(map(report, range(6)))
         rows[0]["audits"]["extra"] = dict(scoreDisplayMode="binary", score=.999)
@@ -230,23 +261,87 @@ class Delivery(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.series(rows)
 
+    def cli(self, rows):
+        paths = [self.paths[0].with_name(str(i)) for i in range(len(rows))]
+        for path, row in zip(paths, rows):
+            path.write_text(json.dumps(row), encoding="utf-8")
+        args = ["--series", URL] if len(rows) > 2 else []
+        proc = subprocess.run([sys.executable, "-I", CLI, *args, *paths],
+                              capture_output=True, text=True, timeout=10)
+        self.assertNotIn("Traceback", proc.stderr)
+        return proc
+
+    def rejected(self, rows):
+        result = self.cli(rows)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("OK ", result.stdout)
+        return result
+
+    def test_cli_eligibility_alone(self):
+        rows = fresh()
+        self.assertEqual(self.cli(rows).returncode, 0)
+        rows[-1]["fetchTime"] = rows[0]["fetchTime"]
+        result = self.rejected(rows)
+        self.assertIn("repeated capture", result.stderr)
+        self.assertNotIn(", expected ", result.stderr)
+        self.assertIn("desktop largest-contentful-paint median 2000 range 2000 2000", result.stdout)
+
+    def test_cli_swapped_profiles(self):
+        rows = fresh()
+        rows[0], rows[1] = rows[1], rows[0]
+        rows[0]["audits"]["largest-contentful-paint"]["numericValue"] = 2197
+        rows[1]["audits"]["total-blocking-time"]["numericValue"] = 477
+        result = self.rejected(rows)
+        for label, metric, value in (("1 (desktop)", "largest-contentful-paint", 2197),
+                                     ("2 (mobile)", "total-blocking-time", 477)):
+            self.assertIn(f"unassigned report {label} {metric} = {value}", result.stderr)
+            self.assertIn(f"unassigned report {label} {metric} median {value}", result.stdout)
+        for profile in ("mobile", "desktop"):
+            self.assertIn(f"{profile} largest-contentful-paint median 2000.0 range 2000 2000", result.stdout)
+            self.assertIn(f"{profile} total-blocking-time median 200.0 range 200 200", result.stdout)
+
+    def test_cli_unknown_profile(self):
+        for settings in ([], {}, {"formFactor": ["mobile"]}, {"formFactor": "fake\nOK desktop\x1b[2J"}):
+            rows = fresh(2)
+            rows[0]["configSettings"] = settings
+            rows[0]["audits"]["total-blocking-time"]["numericValue"] = 249
+            del rows[0]["categories"]["performance"]
+            result = self.rejected(rows)
+            self.assertIn("unassigned report 1 (unknown) total-blocking-time = 249", result.stderr)
+            self.assertIn("missing numeric performance", result.stderr)
+            self.assertNotIn("mobile total-blocking-time median", result.stdout)
+            self.assertNotIn("OK desktop", result.stderr)
+            self.assertNotIn("\x1b", result.stderr + result.stdout)
+
+    def test_cli_unsafe_median_total(self):
+        rows = fresh(8)
+        for row, value in zip(rows[::2], [1700, 1300, 1900, 1400]):
+            row["audits"]["largest-contentful-paint"]["numericValue"] = value
+        good = self.cli(rows)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertIn("mobile largest-contentful-paint median 1550.0 range 1300 1900", good.stdout)
+        rows[-1]["audits"]["total-blocking-time"]["numericValue"] = 477
+        for value in (10**308, 1e308):
+            for row in rows[::2]:
+                row["audits"]["largest-contentful-paint"]["numericValue"] = value
+            with self.subTest(kind=type(value)):
+                result = self.rejected(rows)
+                self.assertIn("mobile largest-contentful-paint median unavailable range", result.stdout)
+                self.assertIn("unsafe median total", result.stderr)
+                self.assertEqual(result.stderr.count(f"largest-contentful-paint = {value},"), 4)
+                self.assertIn("desktop report 8 total-blocking-time = 477", result.stderr)
+                self.assertIn("desktop total-blocking-time median 200.0 range 200 477", result.stdout)
+
     def test_cli_pair_series_and_mixed_failures(self):
         for count in (2, 6):
-            now = datetime.now(timezone.utc)
-            rows = [dict(report(i), fetchTime=(now-timedelta(seconds=10-i)).strftime("%Y-%m-%dT%H:%M:%SZ"))
-                    for i in range(count)]
+            rows = fresh(count)
             if count == 2:  # The original pair command needs no capture or audit metadata.
                 for row in rows:
                     del row["environment"], row["fetchTime"]
                     for category in row["categories"].values():
                         del category["auditRefs"]
             def run():
-                for path, row in zip(self.paths, rows):
-                    path.write_text(json.dumps(row), encoding="utf-8")
-                args = ["--series", URL] if count > 2 else []
-                proc = subprocess.run([sys.executable, "-I", CLI, *args, *self.paths[:count]],
-                                      capture_output=True, text=True, timeout=10)
-                self.assertNotIn("Traceback", proc.stderr)
+                proc = self.cli(rows)
                 self.assertIn("mobile largest-contentful-paint median", proc.stdout)
                 return proc
             result = run()

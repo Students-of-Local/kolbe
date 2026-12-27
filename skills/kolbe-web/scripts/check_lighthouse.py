@@ -6,7 +6,7 @@ import math
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from statistics import median
+from sys import float_info
 from urllib.parse import urlsplit
 
 scores = {"performance": .95, "accessibility": 1, "best-practices": 1, "seo": 1}
@@ -35,7 +35,18 @@ def valid_url(url):
 
 
 def number(value):
-    return type(value) in (float, int) and math.isfinite(value)
+    if type(value) is int:
+        return abs(value) <= float_info.max
+    return type(value) is float and math.isfinite(value)
+
+
+def median(samples):
+    ordered = sorted(samples)
+    mid = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[mid]
+    total = ordered[mid-1] + ordered[mid]
+    return total / 2 if number(total) else None
 
 
 def preset(report, profile):
@@ -248,8 +259,16 @@ def measure(paths, requested, target, now=None):
     environment = None
     for i, path in enumerate(paths):
         profile = ("mobile", "desktop")[i % 2]
+        label = f"report {i+1} (expected {profile})"
         try:
             report = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique, parse_constant=invalid_constant)
+            cfg = report.get("configSettings") if isinstance(report, dict) else None
+            declared = cfg.get("formFactor") if isinstance(cfg, dict) else None
+            if declared == profile:
+                bucket, label = profile, f"{profile} report {i+1}"
+            else:
+                device = declared if declared in ("mobile", "desktop") else "unknown"
+                bucket = label = f"unassigned report {i+1} ({device})"
             # Budget observations are evidence even if this capture later proves ineligible.
             for group, key, budgets in (("categories", "score", scores), ("audits", "numericValue", limits)):
                 for name, limit in budgets.items():
@@ -257,13 +276,13 @@ def measure(paths, requested, target, now=None):
                         value = report[group][name].get(key)
                         require(number(value), "missing numeric " + name)
                     except (KeyError, TypeError, AttributeError, OverflowError, ValueError):
-                        invalid.append(f"Invalid Lighthouse evidence in {profile} report {i+1} (missing numeric {name})")
+                        invalid.append(f"Invalid Lighthouse evidence in {label} (missing numeric {name})")
                         continue
                     low, high = (limit, 1) if group == "categories" else (0, limit)
                     if not low <= value <= high:
-                        failures.append(f"{profile} report {i+1} {name} = {value}, expected {low} to {high}")
-                    observations.setdefault((profile, name), []).append(value)
-            require(report.get("runtimeError") is None and report["configSettings"]["formFactor"] == profile,
+                        failures.append(f"{label} {name} = {value}, expected {low} to {high}")
+                    observations.setdefault((bucket, name), []).append(value)
+            require(declared == profile and report.get("runtimeError") is None,
                     f"report {i+1} must be a successful {profile} run")
             urls = tuple(report.get(k, report["finalUrl"]) if paired else report[k]
                          for k in ("requestedUrl", "finalUrl", "finalDisplayedUrl"))
@@ -276,7 +295,7 @@ def measure(paths, requested, target, now=None):
                 stamps.add(when)
                 environment = tool
         except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError) as exc:
-            invalid.append(f"Invalid Lighthouse evidence in {profile} report {i+1} ({exc})")
+            invalid.append(f"Invalid Lighthouse evidence in {label} ({exc})")
     if stamps and max(stamps)-min(stamps) > timedelta(minutes=30):
         invalid.append("Invalid Lighthouse evidence (recapture within one 30 minute window)")
     return observations, failures, invalid
@@ -300,7 +319,11 @@ if __name__ == "__main__":
     except ValueError as exc:
         raise SystemExit(f"Invalid Lighthouse evidence ({exc})")
     for (device, metric), samples in values.items():
-        print(device, metric, "median", median(samples), "range", min(samples), max(samples))
+        center = median(samples)
+        if center is None:
+            invalid.append(f"Invalid Lighthouse evidence in {device} {metric} (unsafe median total)")
+            center = "unavailable"
+        print(device, metric, "median", center, "range", min(samples), max(samples))
     if errors or invalid:
         raise SystemExit("\n".join(errors + invalid))
     for device in ("mobile", "desktop"):
