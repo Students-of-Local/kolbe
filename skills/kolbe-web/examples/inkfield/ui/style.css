@@ -103,5 +103,5 @@ h2 {font:normal 38px/1.2 Georgia,serif; letter-spacing:-1px}
   }
   main {display:contents}
   img {height:100%; min-height:0; object-fit:cover; margin:0}
-  article {grid-row:4; padding:14px 0; overflow:auto}
+  article {grid-row:4; padding:14px 8px; overflow:auto}
 }

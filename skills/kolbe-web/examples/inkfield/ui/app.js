@@ -133,6 +133,14 @@ export function when(lang, day) {
   ];
 }
 
+// Only an authoritative empty read for the same account can resolve a lost cancellation.
+export function bookingView({ booking, paymentState = null }, owner, cancelFor, days) {
+  const reserved = Array.from(days).find((day) => day.value === booking?.day);
+  if (!owner || (booking === null ? paymentState !== null : !booking?.id || !reserved)) throw Error();
+  if (![null, 'open', 'pending', 'paid', 'failed', 'expired'].includes(paymentState)) throw Error();
+  return { reserved, paymentState, removed: booking === null && owner === cancelFor };
+}
+
 // Arrow keys on a radio, edits, shortcuts and activation belong to the browser.
 export function direction(event, controls) {
   if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
@@ -207,7 +215,7 @@ if (typeof document !== 'undefined') {
   window.addEventListener('resize', reflow);
   for (const axis of ['horizontal', 'vertical'])
     matchMedia('(' + axis + '-viewport-segments: 2)').addEventListener?.('change', reflow);
-  let account;
+  let account, cancelFor;
   // Serialize cookie establishment with changes from other tabs of this origin.
   function refresh(...args) {
     const work = () => reconcile(...args);
@@ -224,6 +232,7 @@ if (typeof document !== 'undefined') {
     if (payload || retrying) focus(status);
     try {
       if ($('script[src="/account.js"]') && !(await window.inkfieldAccount)) throw Error();
+      if (method === 'DELETE') cancelFor = account;
       const response = await fetch('/api/booking', {
         method,
         signal: AbortSignal.timeout(10000),
@@ -235,7 +244,8 @@ if (typeof document !== 'undefined') {
         body: JSON.stringify(payload),
       });
       if (response.status === 412) return location.reload();
-      if (response.ok) account = response.headers.get('X-Inkfield-Account');
+      // A refused write is final. A failed recovery read still leaves the write unknown.
+      if (method === 'DELETE' && response.status >= 400 && response.status < 500) cancelFor = undefined;
       if (response.status === 403 && (await response.text()) === 'cookies') {
         status.textContent = t('cookies');
         $('#retry').hidden = false;
@@ -255,9 +265,12 @@ if (typeof document !== 'undefined') {
         return;
       }
       if (!response.ok) throw Error();
-      const { booking, checkout, signedIn, paymentState = null } = await response.json();
-      const reserved = Array.from(days).find((d) => d.value === booking?.day);
-      if (booking !== null && (!booking?.id || !reserved)) throw Error();
+      const result = await response.json();
+      const { booking, checkout, signedIn } = result;
+      const owner = response.headers.get('X-Inkfield-Account');
+      const { reserved, paymentState, removed } = bookingView(result, owner, cancelFor, days);
+      account = owner;
+      cancelFor = undefined;
       $('#signout').hidden = signedIn !== true;
       form.hidden = !!booking;
       saved.hidden = !booking;
@@ -266,7 +279,6 @@ if (typeof document !== 'undefined') {
         $('#checkout').href = '/checkout?id=' + encodeURIComponent(booking.id);
         $('#summary').textContent = when(lang, booking.day).join(' · ');
         $('#calendar').href = '/api/booking/' + encodeURIComponent(booking.id) + '/calendar.ics';
-        if (![null, 'open', 'pending', 'paid', 'failed', 'expired'].includes(paymentState)) throw Error();
         $('#payment').textContent = t(paymentState ?? 'payment');
         $('#check').hidden = !['open', 'pending'].includes(paymentState);
         $('#cancel').hidden = !$('#check').hidden || paymentState === 'paid';
@@ -274,7 +286,7 @@ if (typeof document !== 'undefined') {
         $('#cancel').onclick = () => refresh('DELETE', { id: booking.id });
       }
       dates.disabled = $('#reserve').disabled = $('#cancel').disabled = false;
-      if (method === 'DELETE' && !booking) return dateNotice('removed');
+      if (removed) return dateNotice('removed');
       status.textContent = '';
       if (payload || retrying) focus(booking ? $('h2') : $('[name=day]:checked'));
     } catch {

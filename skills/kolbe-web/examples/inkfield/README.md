@@ -26,7 +26,7 @@ Turn a narrow cover display sideways, unfold it, then resize into split view dur
 
 For a local browser check, point `INKFIELD_CHROME` at an installed Chromium executable. If Node cannot resolve an existing `puppeteer-core` package, set `INKFIELD_PUPPETEER` to its absolute directory. Run `node --test access.test.mjs`. Without the browser flag only the portable checks run.
 
-The browser test uses a temporary profile and a loopback database. It checks the visible focus outline and message in each language at 240 by 180 CSS pixels, fills one date, drops a successful save response and delays both kinds of recovery during resize. It uses an in-memory pending order and never contacts a payment service. A diagnostic distinguishes reported segments from unsupported simulation.
+The browser test uses a temporary profile and a loopback database. It checks the visible focus outline and message in each language at 240 by 180 CSS pixels, fills one date, drops a successful save response and delays both kinds of recovery during resize. It uses an in-memory pending order and never contacts a payment service. It also drops a committed cancellation and interrupts the recovery reads. Only a confirmed empty result from the same guest should announce that cancellation. A stale receipt or refused cancellation should recover the current booking. Check both side-by-side and stacked screens for clipped focus outlines. The test reports unsupported segment simulation separately for each orientation.
 
 ## Choose the smallest integration that finishes the job
 

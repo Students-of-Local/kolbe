@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { start } from './server.mjs';
-import { copy, direction, money, when } from './ui/app.js';
+import { bookingView, copy, direction, money, when } from './ui/app.js';
 
 test('every locale offers the schedule, cost and recovery before the module runs', async (t) => {
   const app = await start();
@@ -55,6 +55,20 @@ test('directional focus leaves radio, activation, shortcuts and ends to the brow
   assert.equal(step({ localName: 'body', isContentEditable: true }, 'ArrowDown'), undefined);
 });
 
+test('cancellation notice requires an empty confirmed read from the pending account', () => {
+  const dates = [{ value: '2027-06-19' }];
+  const read = (data, owner = 'guest') => bookingView(data, owner, 'guest', dates);
+  assert.ok(read({ booking: null }).removed);
+  assert.equal(read({ booking: null }, 'different').removed, false);
+  assert.equal(bookingView({ booking: null }, 'guest', undefined, dates).removed, false);
+  const next = read({ booking: { id: 'replacement', day: dates[0].value } });
+  assert.equal(next.removed, false);
+  assert.equal(next.reserved, dates[0]);
+  assert.throws(() => read({ booking: null }, null));
+  for (const data of [{}, { booking: {} }, { booking: null, paymentState: 'paid' }])
+    assert.throws(() => read(data));
+});
+
 // Optional local integration. The portable suite needs only Node.
 async function checkBrowser(t, lang) {
   const { createRequire } = await import('node:module');
@@ -93,7 +107,7 @@ async function checkBrowser(t, lang) {
   const size = (width, height) => page.setViewport({ width, height });
   const key = (name) => page.keyboard.press(name);
   const visible = (selector) => page.waitForSelector(selector, { visible: true });
-  const inspect = async (stage, expected, message) => {
+  const inspect = async (stage, expected, message, keyboard = true) => {
     const result = await page.evaluate(async () => {
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
       const node = document.activeElement, status = document.querySelector('#status');
@@ -103,15 +117,23 @@ async function checkBrowser(t, lang) {
         const pad = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
         return [rect.top - pad, rect.bottom + pad, rect.left - pad, rect.right + pad].map(Math.round);
       };
-      return { active: node.id || node.localName, target: bounds(node.labels?.[0] ?? node),
+      const target = node.labels?.[0] ?? node, style = getComputedStyle(target);
+      const article = document.querySelector('article'), box = article.getBoundingClientRect();
+      const clip = getComputedStyle(article).overflowY === 'visible' ? [0, innerHeight, 0, innerWidth]
+        : [box.top, box.top + article.clientHeight, box.left, box.left + article.clientWidth];
+      const ring = parseFloat(style.outlineWidth) > 0 && !['none', 'hidden'].includes(style.outlineStyle) &&
+        style.outlineColor !== 'rgba(0, 0, 0, 0)' && style.outlineColor !== style.backgroundColor;
+      return { active: node.id || node.localName, target: bounds(target), ring, clip: clip.map(Math.round),
         text: status.textContent, status: bounds(status), width: innerWidth, height: innerHeight,
         scrollWidth: document.documentElement.scrollWidth };
     });
-    const fits = ([top, bottom, left, right]) => top >= 0 && bottom <= result.height && left >= 0 && right <= result.width;
-    if (result.active !== expected || !fits(result.target) || result.scrollWidth > result.width ||
+    const [upper, lower, start, end] = result.clip;
+    const fits = ([top, bottom, left, right]) => top >= Math.max(upper, 0) && bottom <= Math.min(lower, result.height) &&
+      left >= Math.max(start, 0) && right <= Math.min(end, result.width) && bottom > top && right > left;
+    if (result.active !== expected || !fits(result.target) || result.scrollWidth > result.width || (keyboard && !result.ring) ||
         (message && (result.text !== copy[lang][message] || !fits(result.status)))) misses.push({ stage, ...result });
   };
-  const paused = async (method, action, width, height, stage) => {
+  const paused = async (method, action, width, height, stage, keyboard = true) => {
     const pending = Promise.withResolvers();
     hold = { method, resolve: pending.resolve };
     await action();
@@ -120,7 +142,7 @@ async function checkBrowser(t, lang) {
     await size(420, 760);
     await page.$eval('#status', el => el.scrollIntoView({ block: 'end' }));
     await size(width, height);
-    await inspect(stage, 'status', method === 'GET' ? 'loading' : 'saving');
+    await inspect(stage, 'status', method === 'GET' ? 'loading' : 'saving', keyboard);
     return requestId;
   };
   await size(240, 180);
@@ -161,7 +183,7 @@ async function checkBrowser(t, lang) {
   app.db.prepare("INSERT INTO orders (booking, attempt, state) VALUES (?, 'test', 'pending')").run(booking.id);
   await cdp.send('Fetch.continueRequest', { requestId: retry });
   await visible('#check');
-  const check = await paused('GET', () => page.click('#check'), 400, 200, 'payment check');
+  const check = await paused('GET', () => page.click('#check'), 400, 200, 'payment check', false);
   app.db.prepare('DELETE FROM orders WHERE booking=?').run(booking.id);
   await cdp.send('Fetch.continueRequest', { requestId: check });
   await visible('#cancel');
@@ -170,28 +192,90 @@ async function checkBrowser(t, lang) {
   await size(240, 180);
   await page.click('#cancel');
   await visible('#reserve:enabled');
-  await inspect('canceled', 'date1', 'removed');
+  await inspect('canceled', 'date1', 'removed', false);
   assert.deepEqual(writes, ['POST', 'POST', 'DELETE']);
   assert.deepEqual(app.db.prepare('SELECT id FROM bookings').all().map(row => row.id), ['occupied']);
 
-  try {
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 784, height: 720, deviceScaleFactor: 1, mobile: true,
-      displayFeature: { orientation: 'vertical', offset: 440, maskLength: 26 }, devicePosture: { type: 'folded' } });
-  } catch (error) {
-    t.diagnostic('Segment simulation unavailable: ' + error.message);
+  const bookAgain = async () => {
+    await key('Enter');
+    await visible('#cancel');
+    return app.db.prepare('SELECT id FROM bookings WHERE day=?').get(second).id;
+  };
+  const cancel = async () => { await page.focus('#cancel'); await key('Enter'); };
+  // A stale receipt and a protected order both refuse removal. Recover the current reservation.
+  const stale = await bookAgain();
+  const replacement = crypto.randomUUID();
+  app.db.prepare('UPDATE bookings SET id=? WHERE id=?').run(replacement, stale);
+  for (const code of [404, 409]) {
+    if (code === 409) app.db.prepare("INSERT INTO orders (booking,attempt,state) VALUES (?, 'busy','pending')").run(replacement);
+    const response = page.waitForResponse(r => r.url() === api && r.request().method() === 'DELETE');
+    await cancel();
+    assert.equal((await response).status(), code);
+    await visible('#retry');
+    app.db.prepare('DELETE FROM orders WHERE booking=?').run(replacement);
+    await key('Enter');
+    await visible('#cancel');
+    assert.equal(await page.$eval('#status', el => el.textContent), '');
+    assert.ok((await page.$eval('#calendar', el => el.href)).includes(replacement));
   }
-  const overlaps = await page.evaluate(() => {
-    const segments = window.viewport?.segments;
-    if (segments?.length !== 2) return null;
-    return [...document.querySelectorAll('h1, nav a, #intro, label, #status, #reserve')].filter(el => {
-      const r = el.getBoundingClientRect();
-      return r.right > segments[0].right && r.left < segments[1].left;
-    }).map(el => el.id || el.localName);
-  });
-  if (overlaps === null) t.diagnostic('Browser reported no segment geometry. Hinge untested.');
-  else {
-    assert.deepEqual(overlaps, []);
-    t.diagnostic('Reported two segments. No controls or headings cross the hinge.');
+  const drop = async id => {
+    await cdp.send('Fetch.failRequest', { requestId: id, errorReason: 'Failed' });
+    await visible('#retry');
+    assert.equal(await page.$eval('#status', el => el.textContent), copy[lang].failure);
+  };
+  await drop(await paused('DELETE', cancel, 240, 180, 'cancel pending'));
+  assert.deepEqual(app.db.prepare('SELECT id FROM bookings').all().map(row => row.id), ['occupied']);
+  await drop(await paused('GET', () => key('Enter'), 340, 215, 'cancel read'));
+  const limited = await paused('GET', () => key('Enter'), 240, 180, 'delayed read');
+  await cdp.send('Fetch.fulfillRequest', { requestId: limited, responseCode: 429 });
+  await visible('#retry');
+  await inspect('rate limited', 'retry', 'failure');
+  await key('Enter');
+  await visible('#reserve:enabled');
+  await inspect('recovered cancellation', 'date1', 'removed');
+  assert.deepEqual(writes, ['POST', 'POST', 'DELETE', 'POST', 'DELETE', 'DELETE', 'DELETE']);
+
+  // A fresh guest's empty form cannot confirm the previous guest's cancellation.
+  await bookAgain();
+  await drop(await paused('DELETE', cancel, 240, 180, 'switched guest'));
+  app.db.exec('DELETE FROM guests');
+  await key('Enter');
+  await visible('#reserve:enabled');
+  assert.equal(await page.$eval('#status', el => el.textContent), '');
+
+  for (const [axis, orientation, width, offset] of [['horizontal', 'vertical', 784, 440], ['vertical', 'horizontal', 400, 340]]) {
+    await size(width, 720);
+    try {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: true,
+        displayFeature: { orientation, offset, maskLength: 26 }, devicePosture: { type: 'folded' } });
+    } catch (error) {
+      t.diagnostic(axis + ' segment simulation unavailable: ' + error.message);
+      continue;
+    }
+    const info = await page.evaluate(axis => {
+      const segments = window.viewport?.segments;
+      if (segments?.length !== 2) return null;
+      const [start, end] = axis === 'horizontal' ? ['left', 'right'] : ['top', 'bottom'];
+      const low = segments[0][end], high = segments[1][start];
+      const overlaps = [...document.querySelectorAll('h1, nav a, #intro, label, #status, #reserve')].filter(el => {
+        const r = el.getBoundingClientRect(), article = el.closest('article');
+        const clipped = article && getComputedStyle(article).overflowY !== 'visible' && article.getBoundingClientRect();
+        return Math.max(r[start], clipped ? clipped[start] : 0) < high &&
+          Math.min(r[end], clipped ? clipped[end] : Infinity) > low;
+      }).map(el => el.id || el.localName);
+      return { low, high, overlaps };
+    }, axis);
+    if (!info) {
+      t.diagnostic(axis + ' geometry unavailable. Hinge untested.');
+      continue;
+    }
+    assert.deepEqual(info, { low: offset, high: offset + 26, overlaps: [] });
+    await page.focus('nav a:last-child');
+    await key('Tab');
+    await inspect(axis + ' date', 'date1');
+    await key('Tab');
+    await inspect(axis + ' reserve', 'reserve');
+    t.diagnostic(axis + ' segments reported with a 26 pixel gap.');
   }
   assert.deepEqual(misses, []);
 }
