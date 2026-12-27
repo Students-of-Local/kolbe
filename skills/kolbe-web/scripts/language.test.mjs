@@ -131,7 +131,7 @@ test('browser keeps the edit and lets a reader persist any link choice', {
   const page = await browser.newPage({ locale: 'en-CA', viewport: { width: 240, height: 480 }, serviceWorkers: 'block' });
   page.setDefaultTimeout(4000);
   const source = file => readFile(new URL(file, import.meta.url), 'utf8');
-  const html = (await source('../references/language.md')).split('```html\n')[1].split('\n```')[0];
+  let html = (await source('../references/language.md')).split('```html\n')[1].split('\n```')[0];
   const module = await source('language.mjs');
   const base = 'https://example.invalid';
   const path = base + '/order?item=a%2Fb&item=9#notes';
@@ -200,6 +200,26 @@ test('browser keeps the edit and lets a reader persist any link choice', {
     await notes.focus();
   }
 
+  // Simulate resuming this frozen editor after another page saved a choice.
+  await page.evaluate(() => {
+    localStorage.setItem('orders.language', 'de');
+    dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  assert.deepEqual(await edit(), expected);
+  assert.equal(await picker.inputValue(), 'de');
+  await page.evaluate(() => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = () => { throw Error('denied'); };
+    try { dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); }
+    finally { Storage.prototype.getItem = get; }
+  });
+  assert.equal(await picker.inputValue(), ':unread');
+  await picker.selectOption({ value: '' });
+  assert.equal(await saved(), null);
+  await page.reload();
+  assert.equal(await picker.inputValue(), '');
+  await notes.pressSequentially('Keep 12');
+  await notes.press('Shift+ArrowLeft');
   // A renderer can preserve the visible string and still destroy an active edit.
   assert.deepEqual(await edit(), expected);
   await page.evaluate(() => {
@@ -213,4 +233,34 @@ test('browser keeps the edit and lets a reader persist any link choice', {
   assert.equal(broken[0], expected[0]);
   assert.notEqual(broken[3], 'notes');
   assert.throws(() => assert.deepEqual(broken, expected), assert.AssertionError);
+  html = html.replace('function arrive()', `
+    const label = catalogs.de.retry;
+    delete catalogs.de.retry;
+    window.recover = () => { catalogs.de.retry = label; };
+    function arrive()`);
+  await page.goto(link);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  assert.equal(await page.locator('#visit').textContent(), 'This link · Deutsch');
+  await page.evaluate(() => window.recover());
+  await page.getByRole('button').click();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'de');
+  assert.equal(await page.locator('#visit').textContent(), 'Dieser Link · Deutsch');
+  assert.equal(await saved(), null);
+});
+
+
+test('history restoration honors a newer preference without dropping an unsaved choice', () => {
+  const { start, store } = fixture();
+  const frozen = start(), live = start();
+  live.choose('fr');
+  assert.equal(frozen.restore().lang, 'fr');
+  frozen.navigate('ar');
+  live.choose('de');
+  assert.equal(frozen.restore().lang, 'ar');
+  assert.equal(frozen.navigate().lang, 'de');
+  store.removeItem = () => { throw Error('denied'); };
+  frozen.choose('');
+  assert.equal(frozen.restore().pending, 'write');
+  assert.equal(frozen.view().lang, 'ar');
+  assert.equal(start().view().lang, 'de');
 });

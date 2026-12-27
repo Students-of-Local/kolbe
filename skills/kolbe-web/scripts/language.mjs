@@ -73,6 +73,11 @@ export function language({
   read();
   return {
     view,
+    restore() {
+      // A frozen document may predate choices made in another history entry.
+      if (pending !== 'write') read();
+      return view();
+    },
     navigate(tag) { link = match([tag], supported); return view(); },
     choose(name) {
       if (name !== '' && (typeof name !== 'string' || !Object.hasOwn(supported, name)))

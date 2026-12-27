@@ -63,6 +63,7 @@ language survives each return. No translation account is needed. The sample copy
     <option value="de" lang="de">Deutsch</option>
     <option value="ar" lang="ar" dir="rtl">العربية</option>
     <option id="visit" value=":visit" disabled hidden></option>
+    <option id="unread" value=":unread" disabled hidden></option>
     <option id="retired" disabled hidden></option>
   </select>
 </label>
@@ -78,16 +79,16 @@ const picker = el('picker'), retry = el('retry'), retired = el('retired');
 const fields = ['language', 'auto', 'caption', 'retry', 'visit', 'missing', 'read', 'write', 'remove'];
 const row = (...values) => Object.fromEntries(fields.map((k, i) => [k, values[i]]));
 const catalogs = {
-  en: row('Language', 'Automatic', 'Notes', 'Retry', 'English for this link',
+  en: row('Language', 'Automatic', 'Notes', 'Retry', 'This link',
     'Language unavailable.', 'Cannot read preference.', 'Choice not saved. Retry to keep it.',
     'Automatic is temporary. Your old choice may return on restart. Retry to save.'),
-  fr: row('Langue', 'Automatique', 'Notes', 'Réessayer', 'Français pour ce lien',
+  fr: row('Langue', 'Automatique', 'Notes', 'Réessayer', 'Ce lien',
     'Langue indisponible.', 'Préférence illisible.', 'Choix non enregistré. Réessayez pour le conserver.',
     'Mode automatique temporaire. Votre ancien choix peut revenir au redémarrage. Réessayez pour enregistrer.'),
-  de: row('Sprache', 'Automatisch', 'Notizen', 'Erneut versuchen', 'Deutsch (nur hier)',
+  de: row('Sprache', 'Automatisch', 'Notizen', 'Erneut versuchen', 'Dieser Link',
     'Sprache nicht verfügbar.', 'Einstellung nicht lesbar.', 'Auswahl nicht gespeichert. Versuchen Sie es erneut.',
     'Automatisch gilt nur vorübergehend. Nach dem Neustart kann die alte Auswahl zurückkehren. Bitte erneut versuchen.'),
-  ar: row('اللغة', 'تلقائي', 'ملاحظات', 'حاول مجددًا', 'العربية لهذا الرابط',
+  ar: row('اللغة', 'تلقائي', 'ملاحظات', 'حاول مجددًا', 'هذا الرابط',
     'اللغة غير متاحة.', 'تعذرت قراءة التفضيل.', 'لم يُحفظ اختيارك. أعد المحاولة لحفظه.',
     'الوضع التلقائي مؤقت. قد تعود اللغة السابقة عند إعادة التشغيل. أعد المحاولة لحفظ اختيارك.'),
 };
@@ -103,8 +104,12 @@ function render({ lang, dir, text, format, choice, link, missing, pending }) {
   retired.hidden = !choice || [...picker.options].some(o => o !== retired && o.value === choice);
   const visit = el('visit');
   visit.hidden = !link;
-  visit.textContent = text.visit;
-  picker.value = link ? visit.value : choice;
+  const name = [...picker.options].find(option => option.lang === link);
+  visit.textContent = link ? text.visit + ' · ' + name.textContent : '';
+  const unread = el('unread');
+  unread.hidden = pending !== 'read' || !!link;
+  unread.textContent = text.read;
+  picker.value = link ? visit.value : unread.hidden ? choice : unread.value;
   const issue = pending === 'write' && !choice ? 'remove' : pending;
   el('status').textContent = [missing && text.missing, issue && text[issue]].filter(Boolean).join(' ');
   if (!missing && !pending && document.activeElement === retry) picker.focus();
@@ -116,6 +121,9 @@ function render({ lang, dir, text, format, choice, link, missing, pending }) {
 function arrive() { render(app.navigate(new URL(location.href).searchParams.get('lang'))); }
 picker.addEventListener('change', () => render(app.choose(picker.value)));
 retry.addEventListener('click', () => render(app.retry()));
+addEventListener('pageshow', event => {
+  if (event.persisted) render(app.restore());
+});
 addEventListener('popstate', arrive);
 addEventListener('languagechange', () => render(app.view()));
 arrive();
@@ -123,6 +131,8 @@ arrive();
 </html>
 ```
 
+A cached history entry keeps the existing editor. Refresh the saved preference on a persisted
+`pageshow`, keeping any unsaved choice and any active link. A read failure leaves Automatic selectable.
 Call `arrive()` after your router pushes a URL. Use the same choice rules on the server and client.
 The sample reads the [languagechange event](https://developer.mozilla.org/en-US/docs/Web/API/Window/languagechange_event)
 and changes labels in place. Keep the editor, selection, undo stack, validation and route intact.
