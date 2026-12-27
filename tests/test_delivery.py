@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Replays the lab evidence contract with a fixed observation clock."""
 from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -20,7 +21,7 @@ def stamp(delta):
     return (NOW + timedelta(seconds=delta)).isoformat().replace("+00:00", "Z")
 
 
-def report(i):
+def report(i, version="13.0.1"):
     mobile = i % 2 == 0
     width, height, scale = (412, 823, 1.75) if mobile else (1350, 940, 1)
     platform = "Linux; Android 11; moto g power (2022)" if mobile else "Macintosh; Intel Mac OS X 10_15_7"
@@ -34,16 +35,20 @@ def report(i):
     cfg = dict(formFactor="mobile" if mobile else "desktop", screenEmulation=screen, locale="en",
                throttlingMethod="simulate", disableStorageReset=False, throttling=net, emulatedUserAgent=agent)
     env = dict(hostUserAgent="HeadlessChrome/145.0.0.0", networkUserAgent=agent.replace("/136.", "/145."))
-    audits = {k: dict(score=1, scoreDisplayMode="numeric", numericValue=v) for k, v in api["limits"].items()}
-    categories = {}
-    for name, keys in (("performance", tuple(audits)), ("accessibility", ("color-contrast",)),
-                       ("best-practices", ("doctype",)), ("seo", ("http-status-code",))):
-        categories[name] = dict(score=api["scores"][name], auditRefs=[dict(id=k, weight=1) for k in keys])
-        for k in keys:
-            audits.setdefault(k, dict(score=1, scoreDisplayMode="binary"))
-    audits["captions"] = dict(score=None, scoreDisplayMode="notApplicable")
-    categories["accessibility"]["auditRefs"].append(dict(id="captions", weight=0))
-    return dict(lighthouseVersion="13.0.1", environment=env, gatherMode="navigation",
+    audits, categories = {}, {}
+    for name, weights in api["stock_profile"](version).items():
+        refs = []
+        categories[name] = dict(score=api["scores"][name], auditRefs=refs)
+        for key, weight in weights.items():
+            mode = api["scored_mode"](name, key) if weight else "notApplicable"
+            refs.append(dict(id=key, weight=0 if mode == "informative" else weight))
+            if weight:
+                audits[key] = dict(id=key, score=1, scoreDisplayMode=mode)
+            else:
+                audits.setdefault(key, dict(id=key, score=None, scoreDisplayMode=mode))
+    for key, value in api["limits"].items():
+        audits[key]["numericValue"] = value
+    return dict(lighthouseVersion=version, environment=env, gatherMode="navigation",
                 runWarnings=[], fetchTime=stamp(i-6), configSettings=cfg, requestedUrl=URL, finalUrl=URL,
                 finalDisplayedUrl=URL, categories=categories, audits=audits)
 
@@ -149,8 +154,57 @@ class Delivery(unittest.TestCase):
                     (target[group] if group else target)[field] = bad
                 with self.subTest(profile=start, field=field), self.assertRaises(ValueError):
                     self.series(rows)
-        rows = [dict(report(i), lighthouseVersion="12.6.1") for i in range(6)]
+        rows = [report(i, "12.6.1") for i in range(6)]
         self.assertFalse(self.series(rows))
+
+    def test_stock_weights_and_membership(self):
+        # Independent snapshots from each release's initializeConfig("navigation").
+        # Map category to {id: nominal weight} before canonical JSON serialization.
+        for version, digest in (
+            ("13.0.1", "2afe208c890d31ffdd7acfc9860431fd41943374f3d11ff7227594d66957c8c1"),
+            ("12.6.1", "0ac4c0937fd275d4a405fc81132863a2e18f3ba0f417ec7939083921286bb6d6"),
+        ):
+            profile = api["stock_profile"](version)
+            text = json.dumps(profile, sort_keys=True, separators=(",", ":"))
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), digest)
+            for name, key in (("accessibility", "color-contrast"), ("best-practices", "charset"),
+                              ("seo", "is-crawlable"), ("performance", "speed-index")):
+                for edit in ("omit", "reweight", "zero", "one"):
+                    rows = [report(i, version) for i in range(6)]
+                    for row in rows[:1] if edit == "one" else rows:
+                        refs = row["categories"][name]["auditRefs"]
+                        ref = next(r for r in refs if r["id"] == key)
+                        if edit == "omit":
+                            refs.remove(ref)
+                            del row["audits"][key]
+                        elif edit == "reweight":
+                            ref["weight"] *= 2
+                        else:
+                            row["audits"][key]["score"] = ref["weight"] = 0
+                    with self.subTest(version=version, key=key, edit=edit), self.assertRaises(ValueError):
+                        self.series(rows)
+        for version in ("unknown", "12.6.1"):  # A version label cannot change the scoring table.
+            rows = [dict(report(i), lighthouseVersion=version) for i in range(6)]
+            self.assertRaises(ValueError, self.series, rows)
+
+    def test_score_modes_and_exemptions(self):
+        rows = list(map(report, range(6)))
+        rows[0]["audits"]["extra"] = dict(scoreDisplayMode="binary", score=.999)
+        self.assertRaises(ValueError, self.series, rows)
+        for mode, score, weight, valid in (
+            ("binary", .999, 7, False), ("numeric", .999, 7, False), ("manual", None, 0, False),
+            ("informative", 1, 0, False), ("notApplicable", 0, 0, False), ("notApplicable", None, 0, True),
+        ):
+            rows = list(map(report, range(6)))
+            row = rows[2]
+            row["audits"]["color-contrast"].update(scoreDisplayMode=mode, score=score)
+            refs = row["categories"]["accessibility"]["auditRefs"]
+            next(r for r in refs if r["id"] == "color-contrast")["weight"] = weight
+            with self.subTest(mode=mode, score=score):
+                if valid:
+                    self.assertFalse(self.series(rows))
+                else:
+                    self.assertRaises(ValueError, self.series, rows)
 
     def test_audit_coverage(self):
         for change in (dict(score=None, scoreDisplayMode="error"), dict(score=None),
@@ -209,3 +263,19 @@ class Delivery(unittest.TestCase):
                 if incomplete:
                     self.assertIn(f"desktop report {count}", result.stderr)
                     self.assertIn("total-blocking-time", result.stderr)
+            if count == 6:
+                bad = rows[0]["audits"]
+                del bad["color-contrast"], bad["cumulative-layout-shift"]
+                bad["total-blocking-time"]["numericValue"] = 477
+                result = run()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("OK ", result.stdout)
+                for text in ("color-contrast", "cumulative-layout-shift", "total-blocking-time = 477",
+                             "mobile report 1 largest-contentful-paint = 2197"):
+                    self.assertIn(text, result.stderr)
+                bad["line1\nOK mobile\x1b[2J"] = dict(scoreDisplayMode="error")
+                result = run()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(r"line1\nOK mobile\x1b[2J", result.stderr)
+                self.assertNotIn("\nOK ", result.stderr)
+                self.assertNotIn("\x1b", result.stderr)

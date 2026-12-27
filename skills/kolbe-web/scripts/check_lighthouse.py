@@ -62,30 +62,146 @@ def preset(report, profile):
             and env["networkUserAgent"] == agent.format(host[1]), "unexpected user agent")
 
 
+def weights(groups):
+    return {key: weight for weight, names in groups.items() for key in names.split()}
+
+
+# Resolved mobile and desktop navigation categories from Lighthouse
+# core/config/config.js initializeConfig and core/config/default-config.js.
+# Reference identities and nominal weights come from the tool, never the reports.
+STOCK = {
+    "performance": weights({
+        30: ("total-blocking-time"),
+        25: ("cumulative-layout-shift largest-contentful-paint"),
+        10: ("first-contentful-paint speed-index"),
+        0: ("bf-cache bootup-time cache-insight cls-culprits-insight diagnostics document-latency-insight "
+            "dom-size-insight duplicated-javascript-insight final-screenshot font-display-insight "
+            "forced-reflow-insight image-delivery-insight inp-breakdown-insight interactive layout-shifts "
+            "lcp-breakdown-insight lcp-discovery-insight legacy-javascript-insight long-tasks main-thread-tasks "
+            "mainthread-work-breakdown max-potential-fid metrics modern-http-insight "
+            "network-dependency-tree-insight network-requests network-rtt network-server-latency "
+            "non-composited-animations redirects render-blocking-insight resource-summary screenshot-thumbnails "
+            "script-treemap-data server-response-time third-parties-insight total-byte-weight unminified-css "
+            "unminified-javascript unsized-images unused-css-rules unused-javascript user-timings "
+            "viewport-insight"),
+    }),
+    "accessibility": weights({
+        10: ("aria-allowed-attr aria-hidden-body aria-required-attr aria-required-children aria-required-parent "
+            "aria-roles aria-valid-attr aria-valid-attr-value button-name duplicate-id-aria image-alt "
+            "input-button-name input-image-alt label meta-refresh meta-viewport select-name video-caption"),
+        7: ("accesskeys aria-command-name aria-conditional-attr aria-dialog-name aria-hidden-focus "
+            "aria-input-field-name aria-meter-name aria-progressbar-name aria-prohibited-attr aria-text "
+            "aria-toggle-field-name aria-tooltip-name aria-treeitem-name bypass color-contrast definition-list "
+            "dlitem document-title frame-title html-has-lang html-lang-valid link-in-text-block link-name list "
+            "listitem object-alt tabindex target-size td-headers-attr th-has-data-cells valid-lang"),
+        3: ("form-field-multiple-labels heading-order html-xml-lang-mismatch landmark-one-main skip-link"),
+        1: ("aria-deprecated-role"),
+        0: ("aria-allowed-role custom-controls-labels custom-controls-roles empty-heading focus-traps "
+            "focusable-controls identical-links-same-purpose image-redundant-alt interactive-element-affordance "
+            "label-content-name-mismatch logical-tab-order managed-focus offscreen-content-hidden "
+            "table-duplicate-name table-fake-caption td-has-header use-landmarks visual-order-follows-dom"),
+    }),
+    "best-practices": weights({
+        5: ("deprecations is-on-https third-party-cookies"),
+        3: ("paste-preventing-inputs"),
+        1: ("charset doctype errors-in-console geolocation-on-start image-aspect-ratio image-size-responsive "
+            "inspector-issues notification-on-start redirects-http"),
+        0: ("clickjacking-mitigation csp-xss has-hsts js-libraries origin-isolation trusted-types-xss "
+            "valid-source-maps"),
+    }),
+    "seo": weights({
+        4.043478260869565: ("is-crawlable"),
+        1: ("canonical crawlable-anchors document-title hreflang http-status-code image-alt link-text "
+            "meta-description robots-txt"),
+        0: ("structured-data"),
+    }),
+}
+
+
+def stock_profile(version):
+    require(version in ("13.0.1", "12.6.1"), "unsupported Lighthouse navigation profile")
+    if version == "13.0.1":
+        return STOCK
+    # The older version drops three audits and changes both membership and weighting.
+    profile = {name: dict(refs) for name, refs in STOCK.items()}
+    del profile["performance"]["inp-breakdown-insight"]
+    del profile["performance"]["lcp-breakdown-insight"]
+    profile["performance"].update(weights({
+        0: ("critical-request-chains dom-size duplicated-javascript efficient-animated-content "
+            "first-meaningful-paint font-display interaction-to-next-paint-insight "
+            "largest-contentful-paint-element lcp-lazy-loaded lcp-phases-insight legacy-javascript "
+            "modern-image-formats no-document-write offscreen-images prioritize-lcp-image "
+            "render-blocking-resources third-party-facades third-party-summary uses-http2 uses-long-cache-ttl "
+            "uses-optimized-images uses-passive-event-listeners uses-rel-preconnect uses-responsive-images "
+            "uses-text-compression viewport"),
+    }))
+    profile["accessibility"].update(weights({
+        7: ("aria-roles label select-name"),
+        1: ("aria-allowed-role image-redundant-alt table-duplicate-name"),
+        0: ("landmark-one-main"),
+    }))
+    del profile["best-practices"]["trusted-types-xss"]
+    profile["best-practices"].update(weights({
+        1: ("font-size viewport"),
+    }))
+    return profile
+
+
+def scored_mode(name, key):
+    # The nominally weighted Axe checks marked informative never add points.
+    if key in {"bypass", "duplicate-id-aria", "form-field-multiple-labels", "th-has-data-cells", "video-caption"}:
+        return "informative"
+    if name == "performance":
+        return "numeric"
+    return "metricSavings" if key == "viewport" else "binary"
+
+
 def audit_coverage(report):
-    # Lighthouse core/scoring.js removes non-applicable audits from the weighted mean.
+    profile = stock_profile(report["lighthouseVersion"])
     for key, result in report["audits"].items():
         require(result.get("scoreDisplayMode") != "error" and not result.get("errorMessage"),
-                f"audit {key} failed")
+                f"audit {key!a} failed")
+        if result.get("scoreDisplayMode") == "binary":
+            value = result.get("score")
+            require(number(value) and value in (0, 1), f"invalid binary score for {key!a}")
+    absent = set().union(*profile.values()) - report["audits"].keys()
+    require(not absent, f"missing stock audit results {sorted(absent)!a}")
     coverage = []
-    for name in scores:
+    for name, expected in profile.items():
         category = report["categories"][name]
         seen = set()
         points = total = 0
         for ref in category["auditRefs"]:
             key, weight = ref["id"], ref["weight"]
-            require(isinstance(key, str) and key and key not in seen and number(weight) and weight >= 0,
+            require(isinstance(key, str) and key and key not in seen and number(weight),
                     f"invalid {name} audit reference")
             seen.add(key)
             audit = report["audits"][key]
             mode, score = audit["scoreDisplayMode"], audit["score"]
             require(audit.get("id", key) == key, f"{name} audit ID mismatch")
-            if not weight:
+            reason = f"invalid {name} audit {key!a} mode, score or weight"
+            # Extra inert annotations cannot replace a stock reference or earn credit.
+            require(key in expected or mode == "notApplicable", reason)
+            nominal = expected.get(key, 0)
+            if mode == "notApplicable":
+                require(score is None and weight == 0 and (
+                    not nominal or name == "accessibility" or key in {
+                        "redirects-http", "font-size", "robots-txt", "canonical", "image-alt", "document-title"
+                    }), reason)
                 continue
-            require(mode in ("binary", "numeric", "metricSavings") and number(score) and 0 <= score <= 1,
-                    f"{name} audit {key} has no usable score")
+            if nominal:
+                require(mode == scored_mode(name, key), reason)
+            # core/scoring.js and core/audits/audit.js normalize non-scoring outcomes.
+            if mode in ("manual", "informative"):
+                require(weight == 0 and (score is None if mode == "manual" else number(score) and score == 1),
+                        reason)
+                continue
+            require(weight == nominal and mode in ("binary", "numeric", "metricSavings")
+                    and number(score) and 0 <= score <= 1, reason)
             total += weight
             points += score * weight
+        missing = expected.keys() - seen
+        require(not missing, f"missing {name} stock audits {sorted(missing)!a}")
         require(total > 0 and category["score"] <= math.floor(points / total * 100 + .5) / 100,
                 f"{name} score unsupported by audits")
         coverage.append(frozenset(seen))
@@ -134,6 +250,19 @@ def measure(paths, requested, target, now=None):
         profile = ("mobile", "desktop")[i % 2]
         try:
             report = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique, parse_constant=invalid_constant)
+            # Budget observations are evidence even if this capture later proves ineligible.
+            for group, key, budgets in (("categories", "score", scores), ("audits", "numericValue", limits)):
+                for name, limit in budgets.items():
+                    try:
+                        value = report[group][name].get(key)
+                        require(number(value), "missing numeric " + name)
+                    except (KeyError, TypeError, AttributeError, OverflowError, ValueError):
+                        invalid.append(f"Invalid Lighthouse evidence in {profile} report {i+1} (missing numeric {name})")
+                        continue
+                    low, high = (limit, 1) if group == "categories" else (0, limit)
+                    if not low <= value <= high:
+                        failures.append(f"{profile} report {i+1} {name} = {value}, expected {low} to {high}")
+                    observations.setdefault((profile, name), []).append(value)
             require(report.get("runtimeError") is None and report["configSettings"]["formFactor"] == profile,
                     f"report {i+1} must be a successful {profile} run")
             urls = tuple(report.get(k, report["finalUrl"]) if paired else report[k]
@@ -146,14 +275,6 @@ def measure(paths, requested, target, now=None):
                         and settings.setdefault(profile, cfg) == cfg, "repeated capture or changed environment")
                 stamps.add(when)
                 environment = tool
-            for group, key, budgets in (("categories", "score", scores), ("audits", "numericValue", limits)):
-                for name, limit in budgets.items():
-                    value = report[group][name].get(key)
-                    low, high = (limit, 1) if group == "categories" else (0, limit)
-                    require(number(value), "missing numeric " + name)
-                    if not low <= value <= high:
-                        failures.append(f"{profile} report {i+1} {name} = {value}, expected {low} to {high}")
-                    observations.setdefault((profile, name), []).append(value)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError) as exc:
             invalid.append(f"Invalid Lighthouse evidence in {profile} report {i+1} ({exc})")
     if stamps and max(stamps)-min(stamps) > timedelta(minutes=30):
