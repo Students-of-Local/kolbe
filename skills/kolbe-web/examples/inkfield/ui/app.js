@@ -20,9 +20,11 @@ export const copy = {
     cancel: 'Cancel reservation',
     checkout: 'Pay workshop fee',
     retry: 'Try again',
+    picked: 'Selected',
     fallback: 'To check availability or manage a reservation, enable JavaScript and reload this page.',
     cookies: 'Enable cookies and check your reservation again.',
     full: 'That date is full. Choose another date.',
+    unavailable: 'This date is unavailable. Choose a listed date.',
     loading: 'Checking your reservation…',
     saving: 'Saving…',
     failure: 'Could not confirm your reservation. Check again.',
@@ -54,9 +56,11 @@ export const copy = {
     cancel: 'Cancelar reserva',
     checkout: 'Pagar el taller (en inglés)',
     retry: 'Volver a intentarlo',
+    picked: 'Fecha elegida',
     fallback: 'Para consultar plazas o gestionar una reserva, activa JavaScript y vuelve a cargar esta página.',
     cookies: 'Activa las cookies y vuelve a consultar tu reserva.',
     full: 'Esa fecha está completa. Elige otra.',
+    unavailable: 'La fecha no está disponible. Elige una de la lista.',
     loading: 'Consultando tu reserva…',
     saving: 'Guardando…',
     failure: 'No se pudo confirmar la reserva. Vuelve a consultarla.',
@@ -78,22 +82,24 @@ export const copy = {
       other: 'عدد المواعيد {n}',
     },
     reserve: 'احجز مقعداً',
-    cost: 'الحجز مجاني. رسوم الورشة {price}.',
+    cost: 'الحجز مجاني. رسوم الورشة {price}',
     held: 'تم حجز مقعدك',
-    payment: 'رسوم الورشة {price}. لم يتم خصم أي مبلغ.',
+    payment: 'لم يتم خصم أي مبلغ. رسوم الورشة {price}',
     check: 'تحقق من حالة الدفع',
-    open: 'صفحة الدفع مفتوحة بمبلغ {price}. أكمل الدفع بالإنجليزية أو تحقق من حالته.',
-    pending: 'تجري معالجة دفعة بقيمة {price}.',
-    paid: 'تم دفع {price}.',
-    failed: 'لم ينجح الدفع. المبلغ المستحق {price}.',
-    expired: 'انتهت جلسة الدفع. المبلغ المستحق {price}.',
+    open: 'صفحة الدفع مفتوحة. أكمل الدفع بالإنجليزية أو تحقق من حالته. المبلغ {price}',
+    pending: 'تجري معالجة دفعة بقيمة {price}',
+    paid: 'تم دفع {price}',
+    failed: 'لم ينجح الدفع. المبلغ المستحق {price}',
+    expired: 'انتهت جلسة الدفع. المبلغ المستحق {price}',
     calendar: 'أضف إلى التقويم',
     cancel: 'إلغاء الحجز',
     checkout: 'ادفع رسوم الورشة (بالإنجليزية)',
     retry: 'حاول مجدداً',
+    picked: 'الموعد المختار',
     fallback: 'للتحقق من توفر المقاعد أو إدارة حجز، فعّل JavaScript وأعد تحميل الصفحة.',
     cookies: 'فعّل ملفات تعريف الارتباط وتحقق من حجزك مجددًا.',
     full: 'هذا الموعد مكتمل. اختر تاريخًا آخر.',
+    unavailable: 'هذا الموعد غير متاح. اختر موعدًا من القائمة.',
     loading: 'جارٍ التحقق من الحجز…',
     saving: 'جارٍ الحفظ…',
     failure: 'تعذر تأكيد الحجز. تحقق مرة أخرى.',
@@ -133,6 +139,23 @@ export function when(lang, day) {
   ];
 }
 
+// No preference keeps the normal default. A bad or conflicting link requires a new choice.
+export function preferredDay(search, offered) {
+  const requested = new URLSearchParams(search).getAll('day');
+  if (!requested.length) return null;
+  return requested.length === 1 && offered.includes(requested[0]) ? requested[0] : '';
+}
+
+export function dayQuery(day) {
+  return day === null ? '' : '?' + new URLSearchParams({ day });
+}
+
+export function selectDay(search, days) {
+  const day = preferredDay(search, Array.from(days).filter(d => !d.disabled).map(d => d.value));
+  if (day !== null)
+    for (const option of days) option.checked = day !== '' && option.value === day && !option.disabled;
+}
+
 // Only an authoritative empty read for the same account can resolve a lost cancellation.
 export function bookingView({ booking, paymentState = null }, owner, cancelFor, days) {
   const reserved = Array.from(days).find((day) => day.value === booking?.day);
@@ -162,6 +185,13 @@ if (typeof document !== 'undefined') {
   $('#languages [lang=' + lang + ']').setAttribute('aria-current', 'page');
   for (const node of document.querySelectorAll('[data-copy]')) node.textContent = t(node.dataset.copy);
   const days = document.querySelectorAll('[name=day]');
+  const chosen = () => $('[name=day]:checked:not([disabled])');
+  function updateLinks() {
+    const query = dayQuery(chosen()?.value ?? '');
+    for (const link of document.querySelectorAll('#languages a')) link.search = query;
+  }
+  selectDay(location.search, days);
+  updateLinks();
   $('legend').textContent = translate(lang, 'dates', { n: days.length });
   for (const day of days) {
     const [date, time] = when(lang, day.value);
@@ -187,7 +217,11 @@ if (typeof document !== 'undefined') {
   }
   // Keep the live message next to the visible choice, even in a short pane.
   function dateNotice(message) {
-    const day = $('[name=day]:checked');
+    const day = chosen() ?? $('[name=day]:enabled');
+    if (!day) {
+      status.textContent = t(message);
+      return focus(status);
+    }
     day.before(status);
     day.setAttribute('aria-describedby', status.id);
     status.textContent = t(message);
@@ -199,11 +233,16 @@ if (typeof document !== 'undefined') {
     status.textContent = '';
     saved.after(status);
   }
-  dates.addEventListener('change', clearNotice);
+  dates.addEventListener('change', () => {
+    clearNotice();
+    updateLinks();
+    $('#reserve').disabled = !chosen();
+  });
   document.addEventListener('keydown', (event) => {
     if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-    const controls = [...document.querySelectorAll('a[href], button:enabled, input:enabled:checked')]
-      .filter((node) => node.getClientRects().length);
+    const option = chosen() ?? $('[name=day]:enabled');
+    const controls = [...document.querySelectorAll('a[href], button:enabled, input:enabled')]
+      .filter(node => node.getClientRects().length && (node.localName !== 'input' || node === option));
     const next = direction(event, controls);
     if (!next) return;
     event.preventDefault();
@@ -243,7 +282,9 @@ if (typeof document !== 'undefined') {
         },
         body: JSON.stringify(payload),
       });
-      if (response.status === 412) return location.reload();
+      // Rebind with a GET using the latest choice. Never replay the rejected write.
+      if (response.status === 412 && method !== 'GET')
+        return location.replace(location.pathname + dayQuery(chosen()?.value ?? ''));
       // A refused write is final. A failed recovery read still leaves the write unknown.
       if (method === 'DELETE' && response.status >= 400 && response.status < 500) cancelFor = undefined;
       if (response.status === 403 && (await response.text()) === 'cookies') {
@@ -276,8 +317,12 @@ if (typeof document !== 'undefined') {
       saved.hidden = !booking;
       if (booking) {
         reserved.checked = true;
+        updateLinks();
         $('#checkout').href = '/checkout?id=' + encodeURIComponent(booking.id);
-        $('#summary').textContent = when(lang, booking.day).join(' · ');
+        const [date, time] = when(lang, booking.day);
+        const stamp = document.createElement('bdi');
+        stamp.textContent = time;
+        $('#summary').replaceChildren(date + ' · ', stamp);
         $('#calendar').href = '/api/booking/' + encodeURIComponent(booking.id) + '/calendar.ics';
         $('#payment').textContent = t(paymentState ?? 'payment');
         $('#check').hidden = !['open', 'pending'].includes(paymentState);
@@ -285,7 +330,9 @@ if (typeof document !== 'undefined') {
         $('#checkout').hidden = checkout !== true || ['pending', 'paid'].includes(paymentState);
         $('#cancel').onclick = () => refresh('DELETE', { id: booking.id });
       }
-      dates.disabled = $('#reserve').disabled = $('#cancel').disabled = false;
+      dates.disabled = $('#cancel').disabled = false;
+      $('#reserve').disabled = !chosen();
+      if (!booking && !chosen()) return dateNotice('unavailable');
       if (removed) return dateNotice('removed');
       status.textContent = '';
       if (payload || retrying) focus(booking ? $('h2') : $('[name=day]:checked'));
@@ -297,7 +344,9 @@ if (typeof document !== 'undefined') {
   }
   form.onsubmit = (event) => {
     event.preventDefault();
-    refresh('POST', { day: form.elements.day.value });
+    const day = chosen();
+    if (day && !form.hidden && !dates.disabled && !$('#reserve').disabled)
+      refresh('POST', { day: day.value });
   };
   // A lost response can hide a completed mutation. Reconcile before offering another.
   $('#check').onclick = $('#retry').onclick = async () => {
