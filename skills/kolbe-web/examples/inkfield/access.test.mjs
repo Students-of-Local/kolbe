@@ -27,7 +27,10 @@ test('every locale offers the schedule, cost and recovery before the module runs
     }
     assert.ok(fallback.includes(money(lang, 8500)));
     assert.ok(fallback.includes(copy[lang].fallback));
-    assert.ok(fallback.includes(`href="./">${copy[lang].retry}</a>`));
+    const retry = fallback.match(/<a id="reload" href="([^"]*)">([^<]+)<\/a>/);
+    assert.equal(retry[2], copy[lang].retry);
+    const pending = response.url + '?day=stale';
+    assert.equal(new URL(retry[1], pending).href, pending);
     assert.doesNotMatch(fallback, /<form|<button/);
     assert.match(html, /<form hidden>/);
     assert.match(html, /<section id="confirmation" hidden>/);
@@ -168,11 +171,30 @@ async function checkBrowser(t, lang) {
   await inspect('native Tab', 'date0');
   assert.deepEqual(writes, []);
   const [first, second] = await page.$$eval('[name=day]', nodes => nodes.map(n => n.value));
+  const selected = () => page.$eval('form', form => form.elements.day.value);
+  const follow = async (locale) => {
+    const selector = '#languages a[lang="' + locale + '"]';
+    await Promise.all([page.waitForNavigation(), page.click(selector)]);
+    await visible('#reserve:enabled');
+    const destination = new URL(page.url());
+    assert.equal(destination.pathname, '/' + locale + '/');
+    assert.deepEqual([...destination.searchParams], [['day', second]]);
+    assert.equal(await selected(), second);
+    assert.ok((await page.$eval('#cost', el => el.textContent)).includes(money(locale, 8500)));
+  };
   app.db.prepare("INSERT INTO bookings VALUES ('occupied','other',?)").run(first);
   await key('Enter');
   await page.waitForFunction(text => document.querySelector('#status').textContent === text, {}, copy[lang].full);
   await inspect('capacity', 'date0', 'full');
   await key('ArrowDown');
+  await size(390, 844);
+  for (const locale of Object.keys(copy).filter(key => key !== lang)) await follow(locale);
+  await size(1280, 850);
+  await follow(lang);
+  assert.deepEqual(writes, ['POST']); // Only the refused attempt on the first date.
+  await page.focus('nav a:last-child');
+  await key('Tab');
+  await inspect('translated date', 'date1');
   const saved = await paused('POST', () => key('Enter'), 360, 210, 'saving');
   const booking = app.db.prepare('SELECT id FROM bookings WHERE day=?').get(second);
   assert.ok(booking);
@@ -183,10 +205,20 @@ async function checkBrowser(t, lang) {
   app.db.prepare("INSERT INTO orders (booking, attempt, state) VALUES (?, 'test', 'pending')").run(booking.id);
   await cdp.send('Fetch.continueRequest', { requestId: retry });
   await visible('#check');
+  assert.deepEqual(writes, ['POST', 'POST']);
+  assert.deepEqual(app.db.prepare('SELECT day FROM bookings WHERE id != ?').all('occupied').map(r => r.day), [second]);
+  const confirmation = () => page.$eval('#summary', el => el.textContent);
+  assert.equal(await confirmation(), when(lang, second).join(' · '));
   const check = await paused('GET', () => page.click('#check'), 400, 200, 'payment check', false);
   app.db.prepare('DELETE FROM orders WHERE booking=?').run(booking.id);
   await cdp.send('Fetch.continueRequest', { requestId: check });
   await visible('#cancel');
+  await page.goto(app.origin + '/' + lang + '/?day=' + first);
+  await visible('#cancel');
+  assert.equal(await confirmation(), when(lang, second).join(' · '));
+  assert.equal(await selected(), second);
+  assert.ok(await page.$$eval('#languages a', (links, value) =>
+    links.every(a => new URL(a.href).searchParams.get('day') === value), second));
   await page.reload();
   await visible('#cancel');
   await size(240, 180);
@@ -277,6 +309,21 @@ async function checkBrowser(t, lang) {
     await inspect(axis + ' reserve', 'reserve');
     t.diagnostic(axis + ' segments reported with a 26 pixel gap.');
   }
+  const prior = writes.slice();
+  for (const day of ['', 'stale', first + '&day=' + second]) {
+    await page.goto(app.origin + '/' + lang + '/?day=' + day + '&unrelated=omit');
+    await visible('form');
+    assert.ok(await page.$$eval('#languages a', links => links.every(a => a.search === '?day=')));
+    assert.equal(await selected(), '');
+    assert.ok(await page.$eval('#reserve', el => el.disabled));
+    assert.equal(await page.$eval('#status', el => el.textContent), copy[lang].unavailable);
+    await key('Enter');
+    await page.click('label[for=date1]');
+    await visible('#reserve:enabled');
+    assert.equal(await selected(), second);
+    assert.equal(await page.$eval('#status', el => el.textContent), '');
+  }
+  assert.deepEqual(writes, prior);
   assert.deepEqual(misses, []);
 }
 

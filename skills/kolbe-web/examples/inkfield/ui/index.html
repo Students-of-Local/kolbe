@@ -25,16 +25,16 @@
       <p><time datetime="{{day1}}T14:00:00Z">{{date1}} · <bdi>{{time1}}</bdi></time></p>
       <p>{{cost}}</p>
       <p>{{fallback}}</p>
-      <a id="reload" href="./">{{retry}}</a>
+      <a id="reload" href="">{{retry}}</a>
     </section>
     <form hidden>
       <fieldset id="dates">
         <legend></legend>
-        <input type="radio" name="day" id="date0" value="{{day0}}" checked><label for="date0">June 12</label>
-        <input type="radio" name="day" id="date1" value="{{day1}}"><label for="date1">June 19</label>
+        <input type="radio" name="day" required autocomplete="off" id="date0" value="{{day0}}" checked><label for="date0">June 12</label>
+        <input type="radio" name="day" required autocomplete="off" id="date1" value="{{day1}}"><label for="date1">June 19</label>
       </fieldset>
-      <button type="submit" id="reserve" data-copy="reserve">Reserve a seat</button>
       <p class="note" id="cost"></p>
+      <button type="submit" id="reserve" aria-describedby="cost" data-copy="reserve">Reserve a seat</button>
     </form>
     <section id="confirmation" hidden>
       <h2 tabindex="-1" data-copy="held">Seat reserved</h2>

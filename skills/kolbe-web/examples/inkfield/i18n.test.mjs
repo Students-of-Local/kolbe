@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { copy, localeFor, money, translate, when } from './ui/app.js';
+import { copy, localeFor, money, translate, when, selectDay } from './ui/app.js';
 
 function check(lang, table) {
   const tokens = (text) => text.match(/{\w+}/g)?.sort() ?? [];
@@ -51,4 +51,34 @@ test('bad dictionaries fail for the intended reason', () => {
   assert.throws(() => check('es', { ...copy.es, reserve: copy.en.reserve }), /untranslated string/);
   assert.throws(() => check('es', { ...copy.es, cost: 'Precio {amount}' }), /placeholder mismatch/);
   assert.throws(() => check('ar', { ...copy.ar, dates: copy.es.dates }), /plural categories/);
+});
+
+test('a day link can select only a single offered choice', () => {
+  const days = ['2034-02-01', '2034-11-30', '2035-01-07'].map((value, i) => ({ value, checked: i === 1 }));
+  const selected = () => days.filter(day => day.checked);
+  selectDay('?other=1', days);
+  assert.deepEqual(selected(), [days[1]]);
+  for (const day of days) {
+    selectDay('?day=' + day.value, days);
+    assert.deepEqual(selected(), [day]);
+  }
+  days[1].disabled = true;
+  for (const arg of ['', 'stale', days[1].value, days[0].value + '&day=' + days[2].value, '%00']) {
+    days[0].checked = true;
+    selectDay('?day=' + arg, days);
+    assert.deepEqual(selected(), []);
+  }
+  selectDay('?day=anything', []);
+});
+
+test('Arabic prices stay isolated without a sentence stop against their digits', () => {
+  for (const cents of [8500, 12345]) {
+    const price = money('ar', cents);
+    assert.match(price, /^\u2066.*USD.*\u2069$/u);
+    for (const [key, text] of Object.entries(copy.ar)) {
+      if (typeof text !== 'string' || !text.includes('{price}')) continue;
+      const rendered = translate('ar', key, { price });
+      assert.ok(rendered.endsWith(price), key);
+    }
+  }
 });
