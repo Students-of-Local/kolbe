@@ -163,6 +163,7 @@ if (typeof document !== 'undefined') {
   }
   $('#cost').textContent = t('cost');
   const form = $('form'),
+    dates = $('#dates'),
     saved = $('#confirmation'),
     status = $('#status');
   // The styled label is the visible target for a one-pixel radio.
@@ -176,6 +177,21 @@ if (typeof document !== 'undefined') {
     node.focus({ preventScroll: true });
     reveal(node);
   }
+  // Keep the live message next to the visible choice, even in a short pane.
+  function dateNotice(message) {
+    const day = $('[name=day]:checked');
+    day.before(status);
+    day.setAttribute('aria-describedby', status.id);
+    status.textContent = t(message);
+    focus(day);
+  }
+  function clearNotice() {
+    if (status.parentElement !== dates) return;
+    dates.querySelector('[aria-describedby]')?.removeAttribute('aria-describedby');
+    status.textContent = '';
+    saved.after(status);
+  }
+  dates.addEventListener('change', clearNotice);
   document.addEventListener('keydown', (event) => {
     if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
     const controls = [...document.querySelectorAll('a[href], button:enabled, input:enabled:checked')]
@@ -186,6 +202,8 @@ if (typeof document !== 'undefined') {
     focus(next);
   });
   const reflow = () => requestAnimationFrame(() => reveal(document.activeElement));
+  // Tab and native radio arrows scroll the input before its visible label.
+  dates.addEventListener('focusin', reflow);
   window.addEventListener('resize', reflow);
   for (const axis of ['horizontal', 'vertical'])
     matchMedia('(' + axis + '-viewport-segments: 2)').addEventListener?.('change', reflow);
@@ -197,12 +215,13 @@ if (typeof document !== 'undefined') {
   }
   async function reconcile(method = 'GET', payload) {
     const retrying = !$('#retry').hidden || !$('#check').hidden;
+    clearNotice();
     $('#retry').hidden = $('#check').hidden = true;
-    $('#dates').disabled = $('#reserve').disabled = $('#cancel').disabled = true;
+    dates.disabled = $('#reserve').disabled = $('#cancel').disabled = true;
     $('#checkout').hidden = true;
     saved.hidden = true;
     status.textContent = t(payload ? 'saving' : 'loading');
-    if (payload) focus(status);
+    if (payload || retrying) focus(status);
     try {
       if ($('script[src="/account.js"]') && !(await window.inkfieldAccount)) throw Error();
       const response = await fetch('/api/booking', {
@@ -231,19 +250,19 @@ if (typeof document !== 'undefined') {
         return;
       }
       if (response.status === 409 && method === 'POST' && (await response.text()) === 'full') {
-        $('#dates').disabled = $('#reserve').disabled = false;
-        status.textContent = t('full');
-        focus($('[name=day]:checked'));
+        dates.disabled = $('#reserve').disabled = false;
+        dateNotice('full');
         return;
       }
       if (!response.ok) throw Error();
       const { booking, checkout, signedIn, paymentState = null } = await response.json();
-      if (booking !== null && (!booking?.id || !Array.from(days).some((d) => d.value === booking.day)))
-        throw Error();
+      const reserved = Array.from(days).find((d) => d.value === booking?.day);
+      if (booking !== null && (!booking?.id || !reserved)) throw Error();
       $('#signout').hidden = signedIn !== true;
       form.hidden = !!booking;
       saved.hidden = !booking;
       if (booking) {
+        reserved.checked = true;
         $('#checkout').href = '/checkout?id=' + encodeURIComponent(booking.id);
         $('#summary').textContent = when(lang, booking.day).join(' · ');
         $('#calendar').href = '/api/booking/' + encodeURIComponent(booking.id) + '/calendar.ics';
@@ -254,8 +273,9 @@ if (typeof document !== 'undefined') {
         $('#checkout').hidden = checkout !== true || ['pending', 'paid'].includes(paymentState);
         $('#cancel').onclick = () => refresh('DELETE', { id: booking.id });
       }
-      $('#dates').disabled = $('#reserve').disabled = $('#cancel').disabled = false;
-      status.textContent = method === 'DELETE' ? t('removed') : '';
+      dates.disabled = $('#reserve').disabled = $('#cancel').disabled = false;
+      if (method === 'DELETE' && !booking) return dateNotice('removed');
+      status.textContent = '';
       if (payload || retrying) focus(booking ? $('h2') : $('[name=day]:checked'));
     } catch {
       status.textContent = t('failure');

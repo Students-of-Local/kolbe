@@ -24,6 +24,10 @@ Use Tab and Shift+Tab, then test just the direction pad and Enter. From the page
 
 Turn a narrow cover display sideways, unfold it, then resize into split view during a save. The selected date and pending state should survive and produce one booking. When the browser exposes two segments, verify the hinge clears controls and text. Check actual hardware before claiming support for a specific phone or TV remote.
 
+For a local browser check, point `INKFIELD_CHROME` at an installed Chromium executable. If Node cannot resolve an existing `puppeteer-core` package, set `INKFIELD_PUPPETEER` to its absolute directory. Run `node --test access.test.mjs`. Without the browser flag only the portable checks run.
+
+The browser test uses a temporary profile and a loopback database. It checks the visible focus outline and message in each language at 240 by 180 CSS pixels, fills one date, drops a successful save response and delays both kinds of recovery during resize. It uses an in-memory pending order and never contacts a payment service. A diagnostic distinguishes reported segments from unsupported simulation.
+
 ## Choose the smallest integration that finishes the job
 
 Use [language review](i18n.md) for another locale and the [sandbox guide](providers/README.md) for Clerk or Stripe. SQLite and calendar export work locally. The provider tests substitute SDKs. Everything below is guidance. Verify the chosen service's current docs, limits, retention and terms at integration time.
