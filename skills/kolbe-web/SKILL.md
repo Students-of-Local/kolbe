@@ -18,8 +18,10 @@ is the code, so nothing drifts between the design and what ships. `references/sl
 For a working app start with one complete task. Follow the [Inkfield example](examples/inkfield/README.md)
 in a separate project folder. It connects the date selector to a persistent booking and an owner-only calendar
 download. Show loading, empty, saved, denied and retry states. Exercise another account and a lost response.
-Add [localization](examples/inkfield/i18n.md), [Clerk or Stripe](examples/inkfield/providers/README.md) only
-when needed. Choose storage, email, search, uploads, APIs or analytics by the visitor's job. The static templates
+For multilingual sites, [match the visitor's languages](references/language.md) by default. Keep a visible
+switch, honor direct links and remember explicit choices. Verify a mid-edit change and a failed save
+before shipping. Use the [booking glossary](examples/inkfield/i18n.md) for Inkfield.
+Add [Clerk or Stripe](examples/inkfield/providers/README.md) only when needed. Choose storage, email, search, uploads, APIs or analytics by the visitor's job. The static templates
 need none of these. Keep the visual review and performance checks below on every route.
 
 ## Quick path
