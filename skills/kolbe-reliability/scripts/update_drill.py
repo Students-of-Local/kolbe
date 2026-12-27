@@ -114,19 +114,32 @@ class Installation:
         inject("staged")
         if self.choice.read_text() != channel or self.state() != [active, None]:
             raise Rejected("stale selection")
+        if quarantine.exists():
+            raise Rejected("quarantined while staging")
         if APPROVED.get(receipt) != json.loads(receipt):
             raise Rejected("approval changed")
         if sha(slot.read_bytes()) != digest:
             raise Rejected("staged bytes changed")
         self.record(digest, active)
-        inject("activated")
-        try:
-            self.run(digest)
-        except (Rejected, OSError, ValueError, subprocess.SubprocessError):
-            replace(quarantine, receipt)
-            self.restart()
-            raise
-        self.record(digest)
+        # A recovery can supersede this activation, even with identical bytes.
+        with self.pointer.open("rb") as pending:
+            def confirm_owner():
+                if not os.path.samestat(os.fstat(pending.fileno()), self.pointer.stat()):
+                    raise Rejected("lost activation")
+            inject("activated")
+            confirm_owner()
+            try:
+                # Reserve failure state first. A full disk cannot turn a known
+                # bad launch into an eligible retry after recovery.
+                replace(quarantine, receipt)
+                self.run(digest)
+            except (Rejected, OSError, ValueError, subprocess.SubprocessError):
+                confirm_owner()
+                self.restart()
+                raise
+            confirm_owner()
+            quarantine.unlink()
+            self.record(digest)
 
 
 class UpdateExercise(unittest.TestCase):
