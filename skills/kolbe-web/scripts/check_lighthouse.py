@@ -47,6 +47,9 @@ def capture(report, profile, now):
     require(all(positive(screen[k]) for k in ("width", "height", "deviceScaleFactor"))
             and all(positive(net[k]) for k in ("rttMs", "throughputKbps", "cpuSlowdownMultiplier")),
             "missing display or throttling settings")
+    require(all(cfg.get(key) is None for key in (
+        "extraHeaders", "onlyAudits", "onlyCategories", "skipAudits", "precomputedLanternData"
+    )), "use full audit coverage and unmodified requests")
     status = report["audits"]["http-status-code"]["score"]
     require(not cfg.get("blockedUrlPatterns") and not cfg.get("ignoreStatusCode")
             and report.get("runWarnings") == [] and positive(status) and status == 1,
@@ -56,7 +59,11 @@ def capture(report, profile, now):
             "expected a UTC navigation time")
     at = datetime.fromisoformat(stamp[:-1] + "+00:00")
     require(-timedelta(minutes=1) <= now-at <= timedelta(hours=24), "stale capture or clock skew")
-    tool = (report["lighthouseVersion"], report["environment"]["hostUserAgent"], cfg["locale"])
+    # These are the only differences in a standard desktop vs mobile preset.
+    per_device = {"screenEmulation", "formFactor", "throttling", "emulatedUserAgent"}
+    common = {key: val for key, val in cfg.items() if key not in per_device}
+    tool = (report["lighthouseVersion"], report["environment"]["hostUserAgent"], cfg["locale"],
+            json.dumps(common, sort_keys=True, allow_nan=False))
     require(all(isinstance(v, str) and v.strip() for v in tool), "missing test environment")
     return at, tool, json.dumps(cfg, sort_keys=True, allow_nan=False)
 

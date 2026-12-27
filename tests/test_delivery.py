@@ -102,3 +102,19 @@ class Delivery(unittest.TestCase):
             first.write_text("{" + field + "," + original[1:])
             with self.assertRaises(ValueError):
                 check(self.paths, URL, now=NOW)
+
+    def test_policy_applies_even_to_consistently_modified_reports(self):
+        for key, value in (("disableStorageReset", True), ("throttlingMethod", "provided"),
+                           ("blockedUrlPatterns", ["*"]), ("skipAudits", ["color-contrast"]),
+                           ("onlyAudits", ["http-status-code"]), ("extraHeaders", {"X-Test": "fast"}),
+                           ("onlyCategories", ["seo"]), ("precomputedLanternData", {"rtt": 4})):
+            for subset in (slice(None), slice(1, None, 2)):
+                rows = list(map(report, range(6)))
+                for row in rows[subset]:
+                    row["configSettings"][key] = value
+                with self.subTest(key=key, subset=subset), self.assertRaises(ValueError):
+                    self.series(rows)
+        rows = list(map(report, range(6)))
+        for row in rows[1::2]:
+            row["configSettings"]["maxWaitForLoad"] = 100
+        self.assertRaises(ValueError, self.series, rows)
