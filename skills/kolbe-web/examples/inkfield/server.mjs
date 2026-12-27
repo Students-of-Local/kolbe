@@ -9,6 +9,21 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createProviders, ordersSchema } from './providers/index.mjs';
+import { copy, money, translate, when } from './ui/app.js';
+
+const days = ['2027-06-12', '2027-06-19'];
+
+function workshop(template, lang) {
+  const [day0, day1] = days;
+  const [date0, time0] = when(lang, day0);
+  const [date1, time1] = when(lang, day1);
+  const values = {
+    ...copy[lang], lang, dir: lang === 'ar' ? 'rtl' : 'ltr', day0, day1, date0, date1, time0, time1,
+    cost: translate(lang, 'cost', { price: money(lang, 8500) }),
+  };
+  return template.replace(/{{(\w+)}}/g, (_, key) =>
+    values[key].replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'));
+}
 
 function guest(db, req, res) {
   const token = /(?:^|; *)inkfield=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie)?.[1];
@@ -111,18 +126,15 @@ export async function start({ port = 0, file = ':memory:', capacity, clerk, stri
     ['/style.css', 'text/css'],
     ['/poster.svg', 'image/svg+xml'],
   ]);
-  const assets = new Map(
-    [...files.keys(), '/index.html'].map((path) => {
-      let body = readFileSync(new URL('./ui' + path, import.meta.url));
-      if (path === '/index.html' && clerk)
-        body = Buffer.from(
-          body
-            .toString()
-            .replace('<script type="module"', '<script src="/account.js"></script><script type="module"'),
-        );
-      return [path, { body, gzip: gzipSync(body) }];
-    }),
-  );
+  const assets = new Map();
+  function store(path, body) {
+    assets.set(path, { body, gzip: gzipSync(body) });
+  }
+  for (const path of files.keys()) store(path, readFileSync(new URL('./ui' + path, import.meta.url)));
+  let html = readFileSync(new URL('./ui/index.html', import.meta.url), 'utf8');
+  if (clerk)
+    html = html.replace('<script type="module"', '<script src="/account.js"></script><script type="module"');
+  for (const lang of Object.keys(copy)) store('/' + lang + '/', workshop(html, lang));
   async function serve(req, res) {
     const send = (code, body = '', type = 'text/plain') => {
       res.writeHead(code, { 'Content-Type': type + '; charset=utf-8' });
@@ -153,11 +165,11 @@ export async function start({ port = 0, file = ':memory:', capacity, clerk, stri
     }
     if (get && files.has(path)) return asset(path, files.get(path));
     if (get && /^\/(?:[a-z]{2}(?:-[A-Za-z]{2})?\/?)?$/.test(path)) {
-      if (!['/en/', '/ar/', '/es/'].includes(path)) {
+      if (!assets.has(path)) {
         res.setHeader('Location', '/en/');
         return send(302);
       }
-      return asset('/index.html', 'text/html');
+      return asset(path, 'text/html');
     }
     const download = /^\/api\/booking\/([a-f0-9-]{36})\/calendar\.ics$/.exec(path);
     if (path !== '/api/booking' && !(get && download)) return send(404);
@@ -178,7 +190,7 @@ export async function start({ port = 0, file = ':memory:', capacity, clerk, stri
       if (
         !data ||
         Object.keys(data).length !== 1 ||
-        (remove ? typeof data.id !== 'string' : !['2027-06-12', '2027-06-19'].includes(data.day))
+        (remove ? typeof data.id !== 'string' : !days.includes(data.day))
       )
         return send(400);
       const code = change(db, owner, data, remove);

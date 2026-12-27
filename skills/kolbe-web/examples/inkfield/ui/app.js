@@ -20,6 +20,7 @@ export const copy = {
     cancel: 'Cancel reservation',
     checkout: 'Pay workshop fee',
     retry: 'Try again',
+    fallback: 'To check availability or manage a reservation, enable JavaScript and reload this page.',
     cookies: 'Enable cookies and check your reservation again.',
     full: 'That date is full. Choose another date.',
     loading: 'Checking your reservation…',
@@ -53,6 +54,7 @@ export const copy = {
     cancel: 'Cancelar reserva',
     checkout: 'Pagar el taller (en inglés)',
     retry: 'Volver a intentarlo',
+    fallback: 'Para consultar plazas o gestionar una reserva, activa JavaScript y vuelve a cargar esta página.',
     cookies: 'Activa las cookies y vuelve a consultar tu reserva.',
     full: 'Esa fecha está completa. Elige otra.',
     loading: 'Consultando tu reserva…',
@@ -89,6 +91,7 @@ export const copy = {
     cancel: 'إلغاء الحجز',
     checkout: 'ادفع رسوم الورشة (بالإنجليزية)',
     retry: 'حاول مجدداً',
+    fallback: 'للتحقق من توفر المقاعد أو إدارة حجز، فعّل JavaScript وأعد تحميل الصفحة.',
     cookies: 'فعّل ملفات تعريف الارتباط وتحقق من حجزك مجددًا.',
     full: 'هذا الموعد مكتمل. اختر تاريخًا آخر.',
     loading: 'جارٍ التحقق من الحجز…',
@@ -130,15 +133,24 @@ export function when(lang, day) {
   ];
 }
 
+// Arrow keys on a radio, edits, shortcuts and activation belong to the browser.
+export function direction(event, controls) {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
+      event.metaKey || event.shiftKey || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+  const from = event.target;
+  if (from.isContentEditable || !['body', 'h2', 'button', 'a'].includes(from.localName)) return;
+  const step = event.key === 'ArrowDown' ? 1 : -1;
+  const index = controls.indexOf(from);
+  if (index >= 0) return controls[index + step];
+  if (from.localName === 'body' || from.localName === 'h2')
+    return step > 0 ? controls.find((node) => node.closest('main')) : controls[0];
+}
+
 if (typeof document !== 'undefined') {
   const $ = (selector) => document.querySelector(selector);
   const lang = localeFor(location.pathname);
   const price = money(lang, 8500);
   const t = (key) => translate(lang, key, { price });
-  document.documentElement.lang = lang;
-  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-  $('#poster').alt = t('poster');
-  $('#languages').setAttribute('aria-label', t('languages'));
   $('#languages [lang=' + lang + ']').setAttribute('aria-current', 'page');
   for (const node of document.querySelectorAll('[data-copy]')) node.textContent = t(node.dataset.copy);
   const days = document.querySelectorAll('[name=day]');
@@ -153,7 +165,30 @@ if (typeof document !== 'undefined') {
   const form = $('form'),
     saved = $('#confirmation'),
     status = $('#status');
-  const focus = (node) => node.focus({ preventScroll: true });
+  // The styled label is the visible target for a one-pixel radio.
+  function reveal(node) {
+    if (!node || node === document.body || !node.getClientRects().length) return;
+    const nearest = { block: 'nearest', inline: 'nearest' };
+    if (status.textContent && node.closest('article')) status.scrollIntoView(nearest);
+    (node.labels?.[0] ?? node).scrollIntoView(nearest);
+  }
+  function focus(node) {
+    node.focus({ preventScroll: true });
+    reveal(node);
+  }
+  document.addEventListener('keydown', (event) => {
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    const controls = [...document.querySelectorAll('a[href], button:enabled, input:enabled:checked')]
+      .filter((node) => node.getClientRects().length);
+    const next = direction(event, controls);
+    if (!next) return;
+    event.preventDefault();
+    focus(next);
+  });
+  const reflow = () => requestAnimationFrame(() => reveal(document.activeElement));
+  window.addEventListener('resize', reflow);
+  for (const axis of ['horizontal', 'vertical'])
+    matchMedia('(' + axis + '-viewport-segments: 2)').addEventListener?.('change', reflow);
   let account;
   // Serialize cookie establishment with changes from other tabs of this origin.
   function refresh(...args) {
@@ -167,6 +202,7 @@ if (typeof document !== 'undefined') {
     $('#checkout').hidden = true;
     saved.hidden = true;
     status.textContent = t(payload ? 'saving' : 'loading');
+    if (payload) focus(status);
     try {
       if ($('script[src="/account.js"]') && !(await window.inkfieldAccount)) throw Error();
       const response = await fetch('/api/booking', {
@@ -236,5 +272,6 @@ if (typeof document !== 'undefined') {
     if ($('script[src="/account.js"]') && !(await window.inkfieldAccount)) return location.reload();
     refresh();
   };
+  $('#fallback').hidden = true;
   refresh();
 }
