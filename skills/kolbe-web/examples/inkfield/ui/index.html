@@ -11,7 +11,7 @@
 <header>
   <strong dir="ltr"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M0 19h32v3H0zm3 5h26v3H3zm5 5h16v3H8zM0 16a16 16 0 0 1 32 0H19L16 3l-3 13Z"/></svg>INKFIELD</strong>
   <nav id="languages" aria-label="{{languages}}">
-    <a lang="en" href="/en/">English</a><a lang="es" href="/es/">Español</a><a lang="ar" href="/ar/">العربية</a>
+    <a lang="en" href="/en/{{query}}">English</a><a lang="es" href="/es/{{query}}">Español</a><a lang="ar" href="/ar/{{query}}">العربية</a>
   </nav>
 </header>
 <main>
@@ -21,10 +21,10 @@
     <h1 dir="ltr">Sunprint Studio</h1>
     <p id="intro">{{intro}}</p>
     <section id="fallback">
-      <p><time datetime="{{day0}}T14:00:00Z">{{date0}} · <bdi>{{time0}}</bdi></time></p>
-      <p><time datetime="{{day1}}T14:00:00Z">{{date1}} · <bdi>{{time1}}</bdi></time></p>
+      <p><a href="?day={{day0}}"><time datetime="{{day0}}T14:00:00Z">{{date0}} · <bdi>{{time0}}</bdi>{{picked0}}</time></a></p>
+      <p><a href="?day={{day1}}"><time datetime="{{day1}}T14:00:00Z">{{date1}} · <bdi>{{time1}}</bdi>{{picked1}}</time></a></p>
       <p>{{cost}}</p>
-      <p>{{fallback}}</p>
+      <p>{{notice}}{{fallback}}</p>
       <a id="reload" href="">{{retry}}</a>
     </section>
     <form hidden>

@@ -39,6 +39,38 @@ test('every locale offers the schedule, cost and recovery before the module runs
     assert.equal(app.db.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
 });
 
+test('each localized HTML response carries only an offered day or an explicit empty preference', async t => {
+  const app = await start();
+  t.after(app.close);
+  const root = app.origin + '/en/';
+  const plain = await (await fetch(root)).text();
+  const [first, second] = [...plain.matchAll(/name="day"[^>]*value="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(first && second && first !== second);
+  for (const lang of Object.keys(copy)) {
+    for (const [raw, query] of [
+      ['?day=' + second + '&other=omit', '?day=' + second], ['?day=stale', '?day='],
+      ['?day=' + first, '?day=' + first], ['?day=' + first + '&day=' + second, '?day='],
+      ['?day=%22%3Eomit', '?day='], ['?day=', '?day='], ['?other=omit', ''], ['', ''],
+    ]) {
+      const encoding = query === '?day=' + second ? 'identity' : 'gzip';
+      const response = await fetch(app.origin + '/' + lang + '/' + raw, {
+        headers: { 'Accept-Encoding': encoding },
+      });
+      assert.equal(response.headers.get('content-encoding'), encoding === 'gzip' ? 'gzip' : null);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('set-cookie'), null);
+      const html = await response.text();
+      assert.doesNotMatch(html, /omit|{{/);
+      const links = [...html.matchAll(/<a lang="([^"]+)" href="([^"]+)"/g)];
+      assert.deepEqual(links.map(m => m[1]).sort(), Object.keys(copy).sort());
+      for (const [, locale, href] of links) assert.equal(href, '/' + locale + '/' + query);
+    }
+  }
+  assert.equal(await (await fetch(root)).text(), plain);
+  assert.equal(app.db.prepare('SELECT count(*) AS n FROM guests').get().n, 0);
+});
+
 test('directional focus leaves radio, activation, shortcuts and ends to the browser', () => {
   const link = { localName: 'a', closest: () => null };
   const day = { localName: 'input', closest: () => true };
@@ -73,17 +105,22 @@ test('cancellation notice requires an empty confirmed read from the pending acco
 });
 
 // Optional local integration. The portable suite needs only Node.
-async function checkBrowser(t, lang) {
+async function launchBrowser(t) {
   const { createRequire } = await import('node:module');
   const puppeteer = createRequire(import.meta.url)(process.env.INKFIELD_PUPPETEER ?? 'puppeteer-core');
-  const app = await start({ capacity: 1 });
-  t.after(app.close);
   const browser = await puppeteer.launch({
     executablePath: process.env.INKFIELD_CHROME, headless: true, pipe: true,
     args: ['--disable-extensions', '--disable-background-networking', '--disable-sync',
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
   });
   t.after(() => browser.close());
+  return browser;
+}
+
+async function checkBrowser(t, lang) {
+  const app = await start({ capacity: 1 });
+  t.after(app.close);
+  const browser = await launchBrowser(t);
   const page = await browser.newPage();
   const cdp = await page.createCDPSession();
   const api = app.origin + '/api/booking';
@@ -207,7 +244,10 @@ async function checkBrowser(t, lang) {
   await visible('#check');
   assert.deepEqual(writes, ['POST', 'POST']);
   assert.deepEqual(app.db.prepare('SELECT day FROM bookings WHERE id != ?').all('occupied').map(r => r.day), [second]);
-  const confirmation = () => page.$eval('#summary', el => el.textContent);
+  const confirmation = async () => {
+    assert.equal(await page.$eval('#summary > bdi', el => el.textContent), when(lang, second)[1]);
+    return page.$eval('#summary', el => el.textContent);
+  };
   assert.equal(await confirmation(), when(lang, second).join(' · '));
   const check = await paused('GET', () => page.click('#check'), 400, 200, 'payment check', false);
   app.db.prepare('DELETE FROM orders WHERE booking=?').run(booking.id);
@@ -328,6 +368,113 @@ async function checkBrowser(t, lang) {
 }
 
 if (process.env.INKFIELD_CHROME) {
+  test('fallback language links and a delayed module preserve the latest offered date', { timeout: 60000 }, async t => {
+    const app = await start();
+    t.after(app.close);
+    const page = await (await launchBrowser(t)).newPage();
+    const writes = [];
+    let moduleRequest;
+    await page.setCacheEnabled(false);
+    await page.setRequestInterception(true);
+    page.on('request', req => {
+      if (new URL(req.url()).origin !== app.origin) return req.abort();
+      if (req.method() !== 'GET') writes.push(req.method());
+      if (req.url() === app.origin + '/app.js' && moduleRequest) {
+        const next = moduleRequest;
+        moduleRequest = null;
+        return next(req);
+      }
+      return req.continue();
+    });
+    const locales = Object.keys(copy);
+    const visible = selector => page.waitForSelector(selector, { visible: true });
+    const choice = () => page.$eval('form', form => form.elements.day.value);
+    const follow = async target => {
+      await Promise.all([page.waitForNavigation(), page.click('#languages a[lang="' + target + '"]')]);
+      await visible('form');
+    };
+    await page.goto(app.origin + '/' + locales[0] + '/');
+    await visible('form');
+    const [first, second] = await page.$$eval('[name=day]', nodes => nodes.map(n => n.value));
+    for (const [index, lang] of locales.entries()) {
+      await page.setViewport({ width: index ? 390 : 1280, height: 800 });
+      const source = app.origin + '/' + lang + '/?day=';
+      const target = locales[(index + 1) % locales.length];
+      for (const value of [second, 'stale', first + '&day=' + second]) {
+        moduleRequest = req => req.abort();
+        await page.goto(source + value);
+        await visible('#fallback');
+        await follow(target);
+        assert.equal(await choice(), value === second ? second : '');
+        assert.equal(await page.$eval('#reserve', el => el.disabled), value !== second);
+      }
+      // The date is a GET link while the module is still on its way.
+      const hold = () => {
+        const pending = Promise.withResolvers();
+        moduleRequest = pending.resolve;
+        return pending.promise;
+      };
+      const firstScript = hold();
+      const loading = page.goto(source + first);
+      const held = await firstScript;
+      await visible('#fallback');
+      const nextScript = hold();
+      const changed = page.waitForNavigation();
+      await page.click('#fallback a[href="?day=' + second + '"]');
+      await held.continue();
+      await (await nextScript).continue();
+      await Promise.all([loading, changed]);
+      await visible('form');
+      assert.equal(await choice(), second);
+      await follow(target);
+      assert.equal(await choice(), second);
+    }
+    assert.deepEqual(writes, []);
+  });
+
+  test('a 412 refreshes the guest without replaying or reviving a previous choice', { timeout: 30000 }, async t => {
+    const app = await start();
+    t.after(app.close);
+    const page = await (await launchBrowser(t)).newPage();
+    const writes = [];
+    page.on('request', req => { if (req.method() !== 'GET') writes.push(JSON.parse(req.postData())); });
+    const [from, to] = Object.keys(copy);
+    await page.goto(app.origin + '/' + from + '/');
+    const ready = () => page.waitForSelector('#reserve:enabled', { visible: true });
+    await ready();
+    const [first, second] = await page.$$eval('[name=day]', nodes => nodes.map(n => n.value));
+    await page.click('label[for=date1]');
+    await Promise.all([page.waitForNavigation(), page.click('#languages a[lang="' + to + '"]')]);
+    await ready();
+    assert.equal(new URL(page.url()).searchParams.get('day'), second);
+    await page.click('label[for=date0]');
+    // A different guest in another tab obtains a new cookie while this form still has its old binding.
+    app.db.exec('DELETE FROM guests');
+    assert.equal(await page.evaluate(async () => (await fetch('/api/booking')).status), 200);
+    const conflict = async () => {
+      const rejected = page.waitForResponse(r => r.request().method() === 'POST');
+      const reload = page.waitForNavigation();
+      await page.click('#reserve');
+      assert.equal((await rejected).status(), 412);
+      await reload;
+    };
+    await conflict();
+    await ready();
+    assert.equal(await page.$eval('form', form => form.elements.day.value), first);
+    assert.deepEqual([...new URL(page.url()).searchParams], [['day', first]]);
+    assert.deepEqual(writes, [{ day: first }]);
+    assert.equal(app.db.prepare('SELECT count(*) AS n FROM bookings').get().n, 0);
+
+    // A subsequent rebind to a guest with a seat must show that seat instead.
+    app.db.exec('DELETE FROM guests');
+    assert.equal(await page.evaluate(async () => (await fetch('/api/booking')).status), 200);
+    app.db.prepare("INSERT INTO bookings SELECT 'existing', owner, ? FROM guests").run(second);
+    await conflict();
+    await page.waitForSelector('#confirmation', { visible: true });
+    assert.equal(await page.$eval('#summary', el => el.textContent), when(to, second).join(' · '));
+    assert.deepEqual(writes, [{ day: first }, { day: first }]);
+    assert.deepEqual(app.db.prepare('SELECT day FROM bookings').all().map(r => r.day), [second]);
+  });
   for (const lang of ['en', 'es', 'ar'])
     test('actual keyboard, clipping and delayed recovery in ' + lang, { timeout: 90000 }, t => checkBrowser(t, lang));
 }

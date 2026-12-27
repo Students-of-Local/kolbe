@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { copy, localeFor, money, translate, when, selectDay } from './ui/app.js';
+import { copy, dayQuery, localeFor, money, preferredDay, selectDay, translate, when } from './ui/app.js';
 
 function check(lang, table) {
   const tokens = (text) => text.match(/{\w+}/g)?.sort() ?? [];
@@ -69,6 +69,15 @@ test('a day link can select only a single offered choice', () => {
     assert.deepEqual(selected(), []);
   }
   selectDay('?day=anything', []);
+});
+
+test('public links distinguish no choice from rejected input without copying unrelated parameters', () => {
+  const offered = ['2034-02-01', '2034-11-30'];
+  for (const [query, expected] of [
+    ['?language=en', ''], ['?day=stale', '?day='], ['?day=&source=omit', '?day='],
+    ['?day=' + offered[0] + '&day=' + offered[0], '?day='],
+    ['?source=omit&day=' + offered[1], '?day=' + offered[1]],
+  ]) assert.equal(dayQuery(preferredDay(query, offered)), expected);
 });
 
 test('Arabic prices stay isolated without a sentence stop against their digits', () => {

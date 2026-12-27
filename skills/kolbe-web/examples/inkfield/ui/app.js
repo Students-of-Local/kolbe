@@ -20,6 +20,7 @@ export const copy = {
     cancel: 'Cancel reservation',
     checkout: 'Pay workshop fee',
     retry: 'Try again',
+    picked: 'Selected',
     fallback: 'To check availability or manage a reservation, enable JavaScript and reload this page.',
     cookies: 'Enable cookies and check your reservation again.',
     full: 'That date is full. Choose another date.',
@@ -55,6 +56,7 @@ export const copy = {
     cancel: 'Cancelar reserva',
     checkout: 'Pagar el taller (en inglés)',
     retry: 'Volver a intentarlo',
+    picked: 'Fecha elegida',
     fallback: 'Para consultar plazas o gestionar una reserva, activa JavaScript y vuelve a cargar esta página.',
     cookies: 'Activa las cookies y vuelve a consultar tu reserva.',
     full: 'Esa fecha está completa. Elige otra.',
@@ -93,6 +95,7 @@ export const copy = {
     cancel: 'إلغاء الحجز',
     checkout: 'ادفع رسوم الورشة (بالإنجليزية)',
     retry: 'حاول مجدداً',
+    picked: 'الموعد المختار',
     fallback: 'للتحقق من توفر المقاعد أو إدارة حجز، فعّل JavaScript وأعد تحميل الصفحة.',
     cookies: 'فعّل ملفات تعريف الارتباط وتحقق من حجزك مجددًا.',
     full: 'هذا الموعد مكتمل. اختر تاريخًا آخر.',
@@ -137,11 +140,20 @@ export function when(lang, day) {
 }
 
 // No preference keeps the normal default. A bad or conflicting link requires a new choice.
-export function selectDay(search, days) {
+export function preferredDay(search, offered) {
   const requested = new URLSearchParams(search).getAll('day');
-  if (!requested.length) return;
-  for (const day of days)
-    day.checked = requested.length === 1 && requested[0] !== '' && !day.disabled && day.value === requested[0];
+  if (!requested.length) return null;
+  return requested.length === 1 && offered.includes(requested[0]) ? requested[0] : '';
+}
+
+export function dayQuery(day) {
+  return day === null ? '' : '?' + new URLSearchParams({ day });
+}
+
+export function selectDay(search, days) {
+  const day = preferredDay(search, Array.from(days).filter(d => !d.disabled).map(d => d.value));
+  if (day !== null)
+    for (const option of days) option.checked = day !== '' && option.value === day && !option.disabled;
 }
 
 // Only an authoritative empty read for the same account can resolve a lost cancellation.
@@ -175,7 +187,7 @@ if (typeof document !== 'undefined') {
   const days = document.querySelectorAll('[name=day]');
   const chosen = () => $('[name=day]:checked:not([disabled])');
   function updateLinks() {
-    const query = new URLSearchParams({ day: chosen()?.value ?? '' });
+    const query = dayQuery(chosen()?.value ?? '');
     for (const link of document.querySelectorAll('#languages a')) link.search = query;
   }
   selectDay(location.search, days);
@@ -270,7 +282,9 @@ if (typeof document !== 'undefined') {
         },
         body: JSON.stringify(payload),
       });
-      if (response.status === 412) return location.reload();
+      // Rebind with a GET using the latest choice. Never replay the rejected write.
+      if (response.status === 412 && method !== 'GET')
+        return location.replace(location.pathname + dayQuery(chosen()?.value ?? ''));
       // A refused write is final. A failed recovery read still leaves the write unknown.
       if (method === 'DELETE' && response.status >= 400 && response.status < 500) cancelFor = undefined;
       if (response.status === 403 && (await response.text()) === 'cookies') {
