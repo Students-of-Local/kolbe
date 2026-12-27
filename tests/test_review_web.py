@@ -6,13 +6,26 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 AUDIT = Path(__file__).resolve().parents[1] / "skills/kolbe-web/scripts/review_web.js"
 
 
 class ReviewWebTests(unittest.TestCase):
+    @patch.dict(os.environ, CHROME_BIN="test-browser")
+    @patch.object(subprocess, "run")
+    def test_keychain_isolation_for_mac_test_profiles(self, run):
+        run.return_value.stdout = '<body>[{"width":390},{"width":1280}]</body>'
+        for platform in ("darwin", "linux"):
+            with self.subTest(platform=platform), patch.object(sys, "platform", platform):
+                self.review("<p>Fixture</p>")
+                args = run.call_args.args[0]
+                self.assertEqual("--use-mock-keychain" in args, platform == "darwin")
+                self.assertTrue(any(arg.startswith("--user-data-dir=") for arg in args))
+
     def test_glyph_rotation_precedes_screen_scaling(self):
         phone, desktop = self.review("""<svg width="360" height="470">
           <g transform="scale(.5 2)" font-size="10">
@@ -167,8 +180,11 @@ class ReviewWebTests(unittest.TestCase):
               onload = () => document.body.textContent = JSON.stringify(
                 Array.from(frames, frame => frame.review(frame.name)));
             </script>""", encoding="utf-8")
+            # A temporary HOME has no login keychain. Headless Chrome can still prompt on macOS.
+            keychain = ["--use-mock-keychain"] if sys.platform == "darwin" else []
             result = subprocess.run([
                 browser, "--headless", "--disable-background-networking", "--no-first-run",
+                *keychain,
                 "--host-resolver-rules=MAP * ~NOTFOUND", f"--user-data-dir={tmp}/profile",
                 "--dump-dom", path.as_uri(),
             ], capture_output=True, text=True, timeout=30, check=True)
