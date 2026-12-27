@@ -1,6 +1,6 @@
 ---
 name: kolbe-native
-description: "Fully native desktop and mobile app engineering (macOS, Windows, Linux, iOS, Android) using OS-native toolkits or GPU-native Rust (Rune, GPUI). Zero Electron or WebView shells for greenfield apps, native accessibility, frame pacing, and deterministic native_audit.py verification."
+description: "Fully native desktop and mobile app engineering (macOS, Windows, Linux, iOS, Android) using OS-native toolkits or GPU-native Rust (Rune, GPUI). Zero Electron or WebView shells for greenfield apps, native accessibility, frame pacing, stable and nightly app updates, and deterministic native_audit.py verification."
 ---
 
 # Native Desktop and Mobile Engineering
@@ -56,7 +56,8 @@ Pick the best native stack by measured cold start, idle RSS, 60/120 Hz frame pac
 ## Signed, atomic, rollback-safe updates
 
 - Sign release manifests and binaries with pinned keys (Ed25519 + hybrid post-quantum `ML-DSA` for long-lived roots; TUF, Sparkle EdDSA, or signed MSIX/Flatpak), enforce monotonic anti-rollback version checks, and verify SHA-256 digests before touching the installed app.
-- Stage downloads in a sibling directory, apply atomically on restart (A/B slot or atomic replace), run a post-launch health probe, and auto-rollback to the previous verified binary if startup crashes or fails health check. Prefer compact binary deltas, honor user update channels, and never run `curl | sh` or unverified remote code.
+- Follow [the release and recovery sequence](references/update-channels.md). Keep Stable on tested bytes and require explicit Nightly opt-in. Show channel preference and actual running revision separately.
+- Use the owning store or platform updater. For direct app-owned installs, stage on the same volume, verify any reconstructed delta, swap atomically and check useful work after relaunch. Recover the previous verified app when compatible and permitted. Otherwise stop rollout and ship a forward repair. Preserve later user edits. Never run `curl | sh` or unverified remote code.
 
 ## Anti-patterns to reject
 
