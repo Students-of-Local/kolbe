@@ -33,7 +33,8 @@ Design software that stays predictable under partial outages, slow dependencies,
 - Handle `SIGTERM` and `SIGINT`: stop accepting new work, drain in-flight requests up to a bounded shutdown timeout, flush buffers/telemetry, and close DB pools cleanly.
 - **Handle-strict resource cleanup:** Stop task-started processes and resources (dev servers, watchers, tunnels, preview processes, temp DBs/branches) strictly by recorded handle (task ID, or PID after verifying its command line), never by port, process name, or wildcard pattern (`pkill`, `killall`, `fuser -k`). Cancel any recurring timers or scheduled jobs created by the run before exiting or dropping work.
 - Make background workers resumable after a crash: checkpoint progress durably and assume any job can be delivered at least once.
-- **Atomic, rollback-safe updates and rollouts:** Verify cryptographic signatures, SHA-256 digests, and monotonic anti-rollback versions in a staging directory before swap; apply atomically (A/B slot or sibling replace), verify health on first launch, and auto-rollback to the previous verified release on startup crash or failed probe.
+- **Atomic, rollback-safe updates and rollouts:** Verify cryptographic signatures, SHA-256 digests, and monotonic anti-rollback versions in a staging directory before the swap. Apply atomically (A/B slot or sibling replace) and verify real work on first launch. Restore the previous verified release on failure when the platform and data schema permit. Otherwise halt rollout and issue a forward repair.
+- For [stable and nightly app updates](../kolbe-native/references/update-channels.md), run `python3 -I scripts/update_drill.py` from this skill directory. Reproduce those failures on a disposable target installation and verify the running build and latest saved data after restart.
 
 ## High-assurance soundness and `unsafe` verification
 
