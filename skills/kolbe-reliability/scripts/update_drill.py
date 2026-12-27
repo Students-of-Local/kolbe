@@ -104,6 +104,9 @@ class Installation:
         if release["channel"] != channel or release["build"] <= RELEASES[active]["build"]:
             raise Rejected("channel or release order")
         digest = release["digest"]
+        quarantine = self.root / ("failed-" + digest)
+        if quarantine.exists():
+            raise Rejected("quarantined release")
         slot = self.root / digest
         if len(payload) != release["size"] or sha(payload) != digest:
             raise Rejected("download differs from approval")
@@ -111,6 +114,8 @@ class Installation:
         inject("staged")
         if self.choice.read_text() != channel or self.state() != [active, None]:
             raise Rejected("stale selection")
+        if APPROVED.get(receipt) != json.loads(receipt):
+            raise Rejected("approval changed")
         if sha(slot.read_bytes()) != digest:
             raise Rejected("staged bytes changed")
         self.record(digest, active)
@@ -118,6 +123,7 @@ class Installation:
         try:
             self.run(digest)
         except (Rejected, OSError, ValueError, subprocess.SubprocessError):
+            replace(quarantine, receipt)
             self.restart()
             raise
         self.record(digest)
@@ -158,12 +164,14 @@ class UpdateExercise(unittest.TestCase):
         replace(self.app.choice, b"nightly")
         self.app.update(*NIGHTLY)
         self.expect(NIGHTLY, "nightly")
+        self.edit()
         replace(self.app.choice, b"stable")
         with self.assertRaises(Rejected):
             self.app.update(*OLDER)
-        self.expect(NIGHTLY, "stable")
+        self.expect(NIGHTLY, "stable", edited=True)
         self.app.update(*STABLE)
-        self.expect(STABLE, "stable")
+        self.expect(STABLE, "stable", edited=True)
+        self.expect(STABLE, "stable", edited=True)
 
     def test_bad_download_never_activates(self):
         replace(self.app.choice, b"nightly")
@@ -188,20 +196,37 @@ class UpdateExercise(unittest.TestCase):
             self.app.update(*NIGHTLY, inject=withdraw)
         self.expect(BASE, "stable", edited=True)
 
-    def test_interrupt_restart_and_retry(self):
-        replace(self.app.choice, b"nightly")
-        for cut in ("staged", "activated"):
-            def stop(phase):
-                if phase == cut:
-                    self.edit()
-                    raise Interrupted
+    def test_withdrawn_release_cannot_activate(self):
+        receipt, _ = STABLE
 
-            with self.assertRaises(Interrupted):
-                self.app.update(*NIGHTLY, inject=stop)
-            expected = [sha(NIGHTLY[1]), sha(BASE[1])] if cut == "activated" else [sha(BASE[1]), None]
-            self.assertEqual(self.app.state(), expected)
-            self.expect(BASE, "nightly", edited=True)
-            self.expect(BASE, "nightly", edited=True)
+        def revoke(phase):
+            self.assertEqual(phase, "staged")
+            self.edit()
+            self.addCleanup(APPROVED.__setitem__, receipt, APPROVED.pop(receipt))
+
+        with self.assertRaisesRegex(Rejected, "approval changed"):
+            self.app.update(*STABLE, inject=revoke)
+        self.expect(BASE, "stable", edited=True)
+
+    def test_interrupt_before_activation(self):
+        self.interrupt_and_retry("staged")
+
+    def test_interrupt_after_activation(self):
+        self.interrupt_and_retry("activated")
+
+    def interrupt_and_retry(self, cut):
+        replace(self.app.choice, b"nightly")
+
+        def stop(phase):
+            if phase == cut:
+                self.edit()
+                raise Interrupted
+        with self.assertRaises(Interrupted):
+            self.app.update(*NIGHTLY, inject=stop)
+        expected = [sha(NIGHTLY[1]), sha(BASE[1])] if cut == "activated" else [sha(BASE[1]), None]
+        self.assertEqual(self.app.state(), expected)
+        self.expect(BASE, "nightly", edited=True)
+        self.expect(BASE, "nightly", edited=True)
         Installation(self.root).update(*NIGHTLY)
         self.expect(NIGHTLY, "nightly", edited=True)
 
@@ -216,6 +241,10 @@ class UpdateExercise(unittest.TestCase):
         with self.assertRaisesRegex(Rejected, "saved result"):
             self.app.update(*BROKEN, inject=modify)
         self.assertEqual(self.app.state(), [sha(NIGHTLY[1]), None])
+        self.expect(NIGHTLY, "nightly", edited=True)
+        # A new process receiving the same approved artifact must leave it quarantined.
+        with self.assertRaisesRegex(Rejected, "quarantined"):
+            Installation(self.root).update(*BROKEN, inject=self.fail)
         self.expect(NIGHTLY, "nightly", edited=True)
 
 
