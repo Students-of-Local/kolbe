@@ -16,7 +16,7 @@ Open only the matching sub-skill and run its deterministic checker before claimi
 | Task | Open | Deterministic gate |
 | --- | --- | --- |
 | Fully native desktop or mobile app (macOS, Windows, Linux, iOS, Android; Rune, GPUI, SwiftUI, WinUI 3, GTK4, Compose; zero Electron/WebView wrappers) | [kolbe-native](../kolbe-native/SKILL.md) | `python3 scripts/native_audit.py <path>` |
-| Web page, site, landing page, responsive UI/UX, design tokens, SEO, Core Web Vitals, Agent-Native Web, full-stack web app | [kolbe-web](../kolbe-web/SKILL.md) | `python3 scripts/check_design.py --html site/`, `--web-lint site/ --fidelity`, `python3 scripts/check_lighthouse.py` |
+| Web page, site, landing page, responsive UI/UX, web screenshot critique or contact sheet, design tokens, SEO, Core Web Vitals, Agent-Native Web, full-stack web app | [kolbe-web](../kolbe-web/SKILL.md) | `python3 scripts/check_design.py --html site/`, `--web-lint site/ --fidelity`, `python3 scripts/check_lighthouse.py`, `python3 ../kolbe-web/scripts/contact_sheet.py` for visual comparisons |
 | Software architecture, APIs, deep modules, refactors, full-stack services, testing, code review | [kolbe-systems](../kolbe-systems/SKILL.md) | `python3 scripts/arch_check.py <path>` |
 | Ultrafast performance, latency/throughput, profiling, memory/cache locality, SQL query plans, microbenchmarks | [kolbe-perf](../kolbe-perf/SKILL.md) | `python3 scripts/bench_gate.py --baseline <cmd> --candidate <cmd>` |
 | Reliability, resilience, timeouts, retries/backoff, circuit breakers, idempotency, crash safety, observability | [kolbe-reliability](../kolbe-reliability/SKILL.md) | `python3 scripts/resilience_audit.py <path>` |
