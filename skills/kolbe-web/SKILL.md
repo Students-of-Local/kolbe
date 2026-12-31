@@ -6,6 +6,7 @@ description: Use when designing, building and testing responsive websites, landi
 # Designing for the web, in rounds
 
 **Scope boundary:** Use `kolbe-web` for websites, documentation, and browser web apps. For desktop or mobile applications, build fully native and hop to [kolbe-native](../kolbe-native/SKILL.md); never wrap a web UI in Electron or Tauri for greenfield desktop/mobile apps.
+For an API or backend, hop to [kolbe-systems](../kolbe-systems/SKILL.md).
 
 A generated web page is slop when it's the template: a centred hero with a gradient, three icon cards, a testimonial
 strip, "Unlock the power of…", and a phone layout nobody looked at. A good page is made the way a designer makes one:

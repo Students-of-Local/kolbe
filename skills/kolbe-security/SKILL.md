@@ -6,6 +6,7 @@ description: "Security engineering: OWASP/CWE defenses, authentication and autho
 # Security Engineering
 
 Build systems that fail closed, enforce least privilege, and neutralize injection, traversal, auth bypass, and supply-chain attacks by construction.
+For what a privacy law requires, hop to `ivo` (`state-law`).
 
 ## Quick path
 
@@ -22,6 +23,7 @@ Build systems that fail closed, enforce least privilege, and neutralize injectio
    - Pin dependencies via lockfiles with integrity hashes; pin GitHub Actions to full 40-char commit SHAs.
    - Load secrets from environment or a secrets manager, never hardcode keys/tokens in source, tests, or logs.
    - Redact authorization headers, cookies, API keys, and PII from logs and error reports.
+   - Allow only listed fields into logs. If a secret was ever committed or logged, rotate it.
 4. **Run the deterministic security audit:**
    ```sh
    python3 scripts/security_audit.py <src_dir>

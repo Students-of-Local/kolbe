@@ -30,6 +30,7 @@ Ship AI features and agent workflows with empirical rigor. Never ship a prompt, 
    python3 scripts/eval_gate.py --results paired_eval.json --veto-regression
    ```
    Pair each held-out input by unique string ID. Compare the bare model, current version and candidate with matching tools, settings and budgets. Score blind against a domain rubric. For design, have a human reviewer inspect actual renders at matched sizes and exercise the main action and error recovery. Give each required outcome its own case so a polish gain cannot hide broken behavior.
+   If output varies, run each case several times and report the spread.
 
    Reject any loss. Keep `--max-case-drop` at zero. Require mean lift meeting `--min-lift` or, at zero minimum, tied scores with token savings. Count all attempts on both sides, including retries. Use `--max-token-overhead-pct 0` to forbid growth on any case. Check latency separately. Without complete evidence on fresh cases, keep the baseline.
 
@@ -38,3 +39,4 @@ Ship AI features and agent workflows with empirical rigor. Never ship a prompt, 
 - Measure TTFT (time to first token), tokens/sec, input/output token counts, and cache hit rate per task class.
 - Route bounded parallelizable subtasks to fast models (`DeepSeek-V4.1-Flash-1214`) with strict deterministic verifiers; escalate ambiguous architecture, verification, and synthesis to stronger frontier models.
 - Never extrapolate a single demo prompt to production reliability. Log structured eval traces (scrubbed of PII/secrets) and turn every production failure into a permanent regression test case.
+- For speed alone, open [kolbe-perf](../kolbe-perf/SKILL.md).
