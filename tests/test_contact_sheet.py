@@ -4,6 +4,7 @@ import base64
 import html
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -17,11 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "skills/kolbe-web/scripts/contact_sheet.py"
 
 
-def png(value, width=960):
+def png(value, width=960, height=64):
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-    header = struct.pack(">IIBBBBB", width, 64, 8, 0, 0, 0, 0)
-    pixels = (b"\x00" + bytes([value]) * width) * 64
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    pixels = (b"\x00" + bytes([value]) * width) * height
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
             chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
 
@@ -42,14 +43,26 @@ class ContactSheet(unittest.TestCase):
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0 if ok else 2, result.stderr)
 
+    def test_web_review_checks_the_task_and_build_controls(self):
+        guide = (SCRIPT.parents[1] / "SKILL.md").read_text(encoding="utf-8")
+        for check in ("complete the visitor's primary task", "verify the outcome", "test error recovery",
+                      "interaction and recovery as unverified", "Record both revisions",
+                      "Match viewport dimensions, build configuration", "uncontrolled differences as unverified"):
+            self.assertIn(check, guide)
+
     def test_pairs_keep_clean_bytes_and_order(self):
-        self.run_tool(*self.valid, "--pair", "Retry <img> & finish", self.b, self.a)
+        c, d = self.root / "c.png", self.root / "d.png"
+        c.write_bytes(png(31, 320))
+        d.write_bytes(png(194, 320))
+        self.run_tool(*self.valid, "--pair", "Retry <img> & finish", c, d)
         page = self.out.read_text(encoding="utf-8")
         self.assertLess(page.index("Search"), page.index("Retry &lt;img&gt; &amp; finish"))
-        for file in (self.a, self.b):
-            self.assertEqual(page.count(base64.b64encode(file.read_bytes()).decode()), 2)
+        images = re.findall(r'<figcaption>(Before|After).*?base64,([^"]+)', page, re.S)
+        self.assertEqual([(side, base64.b64decode(data)) for side, data in images],
+                         [(side, file.read_bytes()) for side, file in
+                          (("Before", self.a), ("After", self.b), ("Before", c), ("After", d))])
         self.assertNotIn(str(self.root), page)
-        self.run_tool(*self.valid, ok=False)
+        self.run_tool("--pair", "Another state", c, d, ok=False)
         self.assertEqual(self.out.read_text(encoding="utf-8"), page)
 
     def test_reject_incomplete_set_before_writing(self):
@@ -59,12 +72,15 @@ class ContactSheet(unittest.TestCase):
                 invalid.write_bytes(data)
             self.run_tool(*self.valid, "--pair", "Retry", self.a, invalid, ok=False)
             self.assertFalse(self.out.exists())
-        self.run_tool("--pair", "   ", self.a, self.b, ok=False)
-        self.assertFalse(self.out.exists())
+        for label in ("   ", "\u200b", "Left\u202eright"):
+            self.run_tool("--pair", label, self.a, self.b, ok=False)
+            self.assertFalse(self.out.exists())
 
     def test_render_long_caption_native_size_and_failed_decode(self):
+        self.a.write_bytes(png(43, height=1024))
+        self.b.write_bytes(png(217, height=1024))
         bad = self.root / "bad.png"
-        bad.write_bytes(png(7)[:33])
+        bad.write_bytes(png(7, height=1024)[:33])
         label = "Compare " + "long" * 30 + "<script>"
         self.run_tool("--pair", label, self.a, self.b, "--pair", "Recovery", bad, self.b)
         page = self.out.read_text(encoding="utf-8")
@@ -83,7 +99,12 @@ class ContactSheet(unittest.TestCase):
             const stacked = right.offsetTop > left.offsetTop;
             const fits = doc.documentElement.scrollWidth <= frame.innerWidth;
             button.click();
-            const native = img.width === 960 && left.querySelector('.frame').scrollWidth >= 960;
+            const box = left.querySelector('.frame');
+            box.scrollTo(9999, 9999);
+            const native = img.width === 960 && frame.getComputedStyle(box).overflow === 'auto'
+              && box.scrollTop > 0 && box.scrollLeft > 0
+              && box.scrollLeft + box.clientWidth === img.width
+              && box.scrollTop + box.clientHeight === img.height;
             const contained = doc.documentElement.scrollWidth <= frame.innerWidth;
             button.click();
             results.push([frame.innerWidth, stacked, fits, title.textContent, fit < 960,

@@ -4,8 +4,11 @@
 import argparse
 import base64
 import html
+import os
 from pathlib import Path
 import struct
+import tempfile
+import unicodedata
 
 
 PAGE = """<!doctype html>
@@ -75,7 +78,9 @@ def capture(path):
 
 
 def pair(label, before, after):
-    if not label.strip():
+    if (not any(unicodedata.category(c)[0] in "LNPS" for c in label)
+            or any(unicodedata.bidirectional(c) in {"RLO", "LRO", "RLE", "LRE", "PDF", "LRI", "RLI", "FSI", "PDI"}
+                   for c in label)):
         raise ValueError("Name the state being compared")
     (w, h), left = capture(before)
     size, right = capture(after)
@@ -103,8 +108,11 @@ def main():
     args = parser.parse_args()
     try:
         page = PAGE + "".join(pair(*row) for row in args.pair) + END
-        with args.output.open("x", encoding="utf-8") as out:
-            out.write(page)
+        # Publish only after a successful close. A hard link cannot replace another file.
+        with tempfile.TemporaryDirectory(dir=args.output.parent) as tmp:
+            draft = Path(tmp) / "sheet"
+            draft.write_text(page, encoding="utf-8")
+            os.link(draft, args.output)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 

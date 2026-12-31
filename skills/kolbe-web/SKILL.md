@@ -134,11 +134,11 @@ for size in 390,844 820,1180 1440,900; do for scheme in light dark; do
 done; done
 ```
 
-For a **web contact sheet or screenshot critique**, start here with the affected task. Open the relevant page, run the audit below and inspect the result. Use the native skill for app UI and the creative skill for artwork or film. A sheet of a site still belongs here.
+For a **web contact sheet or screenshot critique**, start here with the affected task. On a working page, complete the visitor's primary task, verify the outcome and test error recovery before accepting the comparison. Run the audit below. With screenshots alone, report the interaction and recovery as unverified. Use the native skill for app UI and the creative skill for artwork or film. A sheet of a site still belongs here.
 
 When exploring, compare different ways to complete the same task. Change what comes first, what can be removed and how people recover. A new color does little if the visitor still has to hunt for the answer. Choose the direction that makes the real decision easiest. Check it against the reference and any details the user rejected.
 
-For each changed state, capture clean before and after viewports. Match data, theme, zoom, device scale and scroll position. Include the primary action, an actual error and recovery where applicable. For a change in page length compare fixed viewports and retain both full pages separately. If a capture is missing, say which state is unverified.
+For each changed state, capture clean before and after viewports. Record both revisions. Match viewport dimensions, build configuration, data, theme, zoom, device scale and scroll position. Mark uncontrolled differences as unverified. Include the primary action, an actual error and recovery where applicable. For a change in page length compare fixed viewports and retain both full pages separately. If a capture is missing, say which state is unverified.
 
 ```sh
 python3 scripts/contact_sheet.py compare.html \
