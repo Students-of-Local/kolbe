@@ -134,6 +134,22 @@ for size in 390,844 820,1180 1440,900; do for scheme in light dark; do
 done; done
 ```
 
+For a **web contact sheet or screenshot critique**, start here with the affected task. Open the relevant page, run the audit below and inspect the result. Use the native skill for app UI and the creative skill for artwork or film. A sheet of a site still belongs here.
+
+When exploring, compare different ways to complete the same task. Change what comes first, what can be removed and how people recover. A new color does little if the visitor still has to hunt for the answer. Choose the direction that makes the real decision easiest. Check it against the reference and any details the user rejected.
+
+For each changed state, capture clean before and after viewports. Match data, theme, zoom, device scale and scroll position. Include the primary action, an actual error and recovery where applicable. For a change in page length compare fixed viewports and retain both full pages separately. If a capture is missing, say which state is unverified.
+
+```sh
+python3 scripts/contact_sheet.py compare.html \
+  --pair 'Results on phone' old/results.png new/results.png \
+  --pair 'Retry after timeout' old/retry.png new/retry.png
+```
+
+Open the local file at phone and desktop widths. Start with the images alone. Can you tell what changed and what to do next without reading an explanation? Inspect the tightest label, controls and image edges at **Actual size**. Check the last row too. Retake stale, clipped, mismatched or unavailable evidence. The tool checks dimensions and rejects repeated bytes. You must verify the state and the visual result.
+
+Keep each heading to the state name. Put findings outside the clean pair. Tie a finding to a visible location, its effect and the fix or strength to keep. If pointing helps, mark a separate copy. Check the final exported sheet for cut text, crowded markers and illegible reductions. Replay the action and replace affected captures after fixing the page.
+
 Audit each page and width with `scripts/review_web.js` (`phone` at 390). Check every row against screens and files,
 failures first. Log findings and fixes in `rounds.md`.
 
